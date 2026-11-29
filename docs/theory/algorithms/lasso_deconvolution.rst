@@ -8,8 +8,7 @@ While FFT and Bayesian techniques work directly on the
 solves the problem **in the impedance domain**.  
 It casts the recovery of the time-constant spectrum as an
 :math:`\ell_1`-regularised *least-squares* optimisation that
-naturally favours *sparse* spectra – ideal when only a handful of distinct
-thermal paths are present.
+favours spectra with a small number of active time constants.
 
 **Motivation**
 
@@ -38,11 +37,11 @@ discrete spectrum :math:`R(\tau_j)` is
       \;=\;
    \sum_{j} R(\tau_j)\,\bigl(1-e^{-t_i/\tau_j}\bigr).
 
-LASSO finds :math:`R(\tau_j)` by minimising
+Plain LASSO finds :math:`R(\tau_j)` by minimising
 
 .. math::
 
-   \frac12
+   \frac{1}{2n}
    \sum_{i}
    \Bigl[
      Z_\text{meas}(t_i)
@@ -50,9 +49,12 @@ LASSO finds :math:`R(\tau_j)` by minimising
      Z_\text{model}(t_i)
    \Bigr]^2
    \;+\;
-   \alpha\sum_{j}\lvert R(\tau_j)\rvert,
+   \alpha\sum_{j}\lVert\Phi_{:j}\rVert_2\,\lvert R(\tau_j)\rvert,
 
-subject to :math:`R(\tau_j)\ge 0`.  
+with :math:`n` measurements, :math:`\Phi_{ij}=1-\exp(-t_i/\tau_j)`
+and :math:`R(\tau_j)\ge 0`. The column norm appears because the solver
+fits unit-norm columns. Adaptive LASSO multiplies each term in the penalty sum
+by its column weight :math:`w_j`.
 Here
 
 * the first term enforces fidelity to the measured impedance,
@@ -64,16 +66,15 @@ Comments
 
 **Implementation Details**
 
-In PyRth, the LASSO deconvolution is implemented using scikit-learn's `LassoCV`
-class, which automatically selects the optimal regularization parameter through
-cross-validation. The process involves defining a grid of time constants (:math:`\tau`),
+In PyRth, the LASSO deconvolution is implemented using scikit-learn's ``Lasso``
+with fixed alpha by default, or ``LassoCV`` when ``lasso_cv_folds > 1``. The process involves defining a grid of time constants (:math:`\tau`),
 constructing a design matrix where each column represents the contribution of a specific
 time constant, solving the LASSO regression problem with non-negativity constraints, and
-finally extracting the coefficients which directly represent the time constant spectrum.
+finally extracting the rescaled coefficients which represent the time constant spectrum.
 
 **Cross-Validation**
 
-The LASSO method in PyRth utilizes cross-validation to automatically determine the
+When enabled, cross-validation automatically determines the
 optimal regularization parameter :math:`\alpha`. This involves dividing the data
 into training and validation sets, fitting models with different :math:`\alpha`
 values on the training data, evaluating their performance on the validation sets,
@@ -85,6 +86,6 @@ automated approach eliminates the need for manual parameter tuning.
 When applying LASSO deconvolution, consider that the resolution of the
 time constant grid directly impacts the final spectrum resolution. Using
 an excessive number of time constants can significantly slow down computation.
-The method performs best when the system exhibits truly distinct thermal pathways.
+Sparse peaks identify time constants of the impedance response.
 While cross-validation helps prevent overfitting, it does add to the
 overall computation time.

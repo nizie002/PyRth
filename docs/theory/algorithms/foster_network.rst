@@ -89,17 +89,17 @@ impedance can also be written in *pole–zero* form
    R_{\infty}=\sum_{i=1}^{n}R_i.
 
 * **Poles**  
-  Each Foster branch contributes a real pole
+  Each distinct time constant gives a pole at :math:`-\sigma_{p,i}` with rate
 
   .. math::
 
      \sigma_{p,i}=\frac{1}{\tau_i}
                  =\frac{1}{R_iC_i},
 
-  located on the negative real axis.
+  The rates are positive for passive RC branches.
 
 * **Zeros**  
-  The finite zeros :math:`\sigma_{z,k}` fall *between* adjacent poles; they
+  The finite zeros :math:`-\sigma_{z,k}` lie between adjacent distinct poles and
   arise automatically from the summation of terms in
   Equation :eq:`foster_sum`.  Pole–zero interlacing guarantees that
   :math:`Z(s)` is a **positive-real** function, hence physically admissible
@@ -115,7 +115,6 @@ impedance can also be written in *pole–zero* form
 
   matching the expected behaviour of a purely diffusive thermal path.
 
-The pole–zero picture provides an immediate diagnostic:
-widely separated poles imply well-resolved thermal layers,
-while closely spaced poles hint at a continuous-diffusion region that may be
-better represented by a non-uniform RC line.
+Pole spacing describes modal time scales. Even one uniform diffusion line
+has many poles. Identifying material boundaries requires independent
+information about the heat path.

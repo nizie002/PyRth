@@ -39,7 +39,7 @@ To explore available modules, see the :doc:`API reference <api>`.
 Requirements
 ------------
 
-PyRth requires Python 3.11 or higher and depends on several scientific computing libraries.
+PyRth requires Python 3.12 or higher and depends on several scientific computing libraries.
 
 Core Dependencies
 -----------------

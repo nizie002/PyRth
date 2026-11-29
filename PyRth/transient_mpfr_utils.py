@@ -252,17 +252,34 @@ def poly_long_division_to_cauer(mpfr_z_num, mpfr_z_denom):
 def boor_golub_cauer(mpfr_resist_fost, mpfr_capa_fost):
     """Execute the Boor–Golub continued-fraction algorithm in MPFR space."""
 
-    poles = []
+    if len(mpfr_resist_fost) != len(mpfr_capa_fost):
+        raise ValueError("Foster resistance and capacitance arrays must have equal length")
 
+    # Repeated time constants represent one rational pole.  Coalesce them
+    # before constructing the orthogonal-polynomial measure, preserving the
+    # exact MPFR sum of branch resistances and keeping weights aligned.
+    merged = {}
     for resist, capa in zip(mpfr_resist_fost, mpfr_capa_fost):
-        if resist > 0 and capa > 0:
-            poles.append(mpfr("-1.0") / (resist * capa))
+        if resist <= 0 or capa <= 0:
+            raise ValueError("Foster resistance and capacitance values must be positive")
+        tau = resist * capa
+        merged[tau] = merged.get(tau, mpfr("0.0")) + resist
+    resist_fost = list(merged.values())
+    capa_fost = [tau / resist for tau, resist in merged.items()]
+    poles = [mpfr("-1.0") / (resist * capa) for resist, capa in zip(resist_fost, capa_fost)]
 
-    pole_count = len(poles) - 1
+    branch_count = len(poles)
+    if branch_count == 0:
+        raise ValueError("Foster ladder must contain at least one positive RC branch")
+    if branch_count == 1:
+        # A single parallel RC cell is its own one-section Cauer ladder.
+        return np.array([float(resist_fost[0])]), np.array([float(capa_fost[0])])
+
+    pole_count = branch_count - 1
     w_0 = [0] * (pole_count + 1)
 
     for i in range(pole_count + 1):
-        w_0[i] = mpfr("1.0") / mpfr_capa_fost[i]
+        w_0[i] = mpfr("1.0") / capa_fost[i]
 
     k = [mpfr("0.0")] * (2 * (pole_count + 1))
 
@@ -330,6 +347,13 @@ def boor_golub_cauer(mpfr_resist_fost, mpfr_capa_fost):
         cau_res[i] = float(k[2 * i + 2])
         cau_cap[i] = float(k[2 * i + 1])
     cau_cap[pole_count] = float(k[2 * pole_count + 1])
+
+    # The finite Foster impedance has Z(0)=sum(R_foster).  The recurrence
+    # determines all but the terminal resistance; recover that final series
+    # element from the DC invariant rather than leaving a zero placeholder.
+    cau_res[pole_count] = float(
+        sum(resist_fost) - sum(k[2 * i + 2] for i in range(pole_count))
+    )
 
     return cau_res, cau_cap
 

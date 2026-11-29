@@ -1,7 +1,11 @@
 """Temperature prediction module parameterized cases."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+
+from PyRth import Evaluation
 from tests.data.measurement_data import (
     MOSFET_CALIB_DATA,
     MOSFET_DRY_DATA,
@@ -76,3 +80,42 @@ def test_temperature_prediction(case):
         evaluation_module="temperature_prediction_module",
         additional_assertions=temperature_prediction_assertions,
     )
+
+
+@pytest.mark.parametrize("evaluation_type", ["standard", "optimization"])
+def test_single_rc_temperature_rise(evaluation_type, monkeypatch):
+    resistance = 2.0  # K/W
+    tau = 0.1  # s
+    power = 1.0  # W
+    time = np.geomspace(1e-5, 2.0, 1600)
+    impedance = -resistance * np.expm1(-time / tau)
+    evaluation = Evaluation()
+
+    if evaluation_type == "optimization":
+        # Supply an exact fitted single-pole response to isolate prediction
+        # accuracy from the optimizer's piecewise-uniform line approximation.
+        fitted = SimpleNamespace(
+            label="single_rc",
+            data_handlers=set(),
+            theo_log_time=np.log(time),
+            theo_imp_deriv=resistance * (time / tau) * np.exp(-time / tau),
+        )
+        monkeypatch.setattr(evaluation, "_optimization_module", lambda: fitted)
+
+    module = evaluation.temperature_prediction_module({
+        "evaluation_type": evaluation_type,
+        "data": np.column_stack((time, impedance)),
+        "power_data": np.array([[0.0, power], [2.0, power]]),
+        "lin_sampling_period": 2e-4,
+        "calc_struc": False,
+        "bay_steps": 10,
+        "log_time_size": 120,
+        "minimum_window_size": 15,
+        "minimum_window_length": 0.1,
+        "expected_var": 1e-8,
+    })
+
+    sample_times = tau * np.array([0.25, 1.0, 3.0, 10.0])
+    predicted = np.interp(sample_times, module.lin_time_pos, module.predicted_temperature)
+    expected = -power * resistance * np.expm1(-sample_times / tau)
+    np.testing.assert_allclose(predicted, expected, rtol=0.01, atol=0.002)

@@ -89,9 +89,9 @@ For each iteration :math:`k = n, n-1, \ldots, 1`:
 
 **Why the division always works**
 
-Because each branch in the Foster sum :eq:`eq:foster_impedance` adds one real **pole** but no new
-zeros, deg :math:`q_k` is *exactly* one higher than deg :math:`p_k`
-(see the pole–zero discussion in the previous section).  
+Because each distinct branch in the Foster sum :eq:`eq:foster_impedance` adds
+one real **pole** and (after the first branch) one interlacing **zero**,
+deg :math:`q_k` is exactly one higher than deg :math:`p_k` for distinct poles.
 Hence the quotient of polynomials always reduces to a *linear* term plus a
 remainder, making the extraction of a single RC pair straightforward.
 
@@ -106,9 +106,8 @@ remainder, making the extraction of a single RC pair straightforward.
 **When to stop early?**
 
 If only the front section of the structure function is required, terminate
-the division once the cumulative resistance exceeds the target layer.  The
-remaining high-order Foster branches can stay in parallel; accuracy at long
-times is preserved while numerical effort is reduced.
+the division once the cumulative resistance exceeds the target layer, but
+retain the transformed remainder :math:`Z_{k-1}` as the termination model.
 
 **Summary**
 
@@ -117,4 +116,4 @@ division** of two polynomials whose degrees differ by one.
 Each quotient yields one thermal resistance and one thermal capacitance;
 the remainder becomes the dividend of the next step.  Starting from the
 positive-real Foster impedance guarantees convergence and keeps every
-intermediate network physically meaningful.
+intermediate network physically meaningful in exact arithmetic.

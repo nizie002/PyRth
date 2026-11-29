@@ -60,7 +60,9 @@ Seed rows
 Iterative filling rule
 --------------------------
 
-For :math:`i = 1,2,\dots, N` and :math:`j = 1,2,\dots`
+The seeded numerator row :math:`A_{1,j}` is retained.  First compute the
+first :math:`B` row from it, then for :math:`i = 2,3,\dots,N` and
+:math:`j = 1,2,\dots` fill the paired rows.
 
 .. math::
    :label: sobhy_iterative_a
@@ -82,7 +84,7 @@ Simply
 .. math::
    :label: sobhy_h_h_coef
 
-   H_i=\frac{B_{i-1,1}}{A_{i,1}},\qquad
+   H_i=\frac{A_{i-1,1}}{A_{i,1}},\qquad
    h_i=\frac{B_{i,1}}  {A_{i,1}},\qquad i=1,\dots,N.
 
 These coefficients give the :math:`H`–:math:`h` continued fraction (Equation :eq:`sobhy_h_h_frac`); convert

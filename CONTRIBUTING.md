@@ -68,14 +68,14 @@ When making changes to the codebase, it's important to document them properly:
    ```
    pip install --editable .
    ```
-3. Install development dependencies:
+3. Install development and documentation dependencies:
    ```
-   pip install -r docs/requirements.txt
+   pip install --editable ".[dev,docs]"
    ```
 
 ## Testing
 
-- Run the test suite with unittest
+- Run the test suite with pytest (`pytest`)
 - Add new tests for new functionality
 - Ensure all tests pass before submitting a PR
 

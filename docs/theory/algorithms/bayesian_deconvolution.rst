@@ -56,9 +56,9 @@ Identify
 * likelihood :math:`P(h_k\!\mid R_j)=W_{kj}`,
 * prior on *data* :math:`P(h_k)=h_k`.
 
-Choosing a **flat prior** on :math:`R` (initialised with :math:`h_k`)
-and enforcing probability conservation gives the classic
-*Richardson–Lucy* (RL) iteration specialised to NID:
+With a non-negative initial spectrum (PyRth initializes it from the measured
+logarithmic derivative) and a normalized response matrix, the classic
+*Richardson–Lucy* (RL) iteration specialised to NID is:
 
 .. math::
 
@@ -71,11 +71,13 @@ and enforcing probability conservation gives the classic
 
 **Key properties**
   
-* **Energy (area) preserving**  
-  Because :math:`\int w_z\,\mathrm{d}z=1`, the cumulative thermal
-  resistance after deconvolution equals the original steady-state value.
+* **Area behavior**
+  After each update, the spectrum sum equals the sum of the measured derivative
+  samples whose predicted derivative is nonzero. PyRth skips zero denominators.
+  Multiplying by the log-time grid spacing gives the measured area, which can
+  miss part of the steady-state thermal resistance on a finite time window.
 * **Non-negativity**  
-  All terms are positive; negative artefacts cannot occur.
+  With nonnegative data and initialization, the multiplicative updates preserve nonnegativity.
 * **No explicit regulariser needed** – early stopping of the iterations
   itself controls over-fitting to noise.
 
@@ -86,15 +88,13 @@ and enforcing probability conservation gives the classic
 * **Even spacing** Resample the measured impulse response to a uniform
   :math:`\Delta z`; the LOWESS/SURE filter (see
   :ref:`nid_lowess`) can supply both smoothing and resampling.
-* **Stopping criterion** Iterate until the synthetic step response
+* **Stopping criterion** PyRth runs ``bay_steps`` updates. The synthetic log-time derivative
 
   .. math::
 
      h^{(n)} = W\,R^{(n)}
 
-  matches the measured one within the estimated noise level (e.g.
-  :math:`\chi^2` test) or until a fixed iteration count (1000 – 5000) is
-  reached.
+  can be compared with the measured derivative at that iteration count.
 * **Zero handling** If the denominator
   :math:`\sum_j W_{kj} R_j^{(n)}` vanishes for wide spectra, skip the
   affected :math:`k` or add a tiny :math:`\varepsilon` to avoid division

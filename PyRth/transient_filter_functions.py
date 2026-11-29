@@ -2,6 +2,7 @@
 
 import numpy as np
 from scipy import fftpack
+from scipy.special import expit
 
 
 def give_current_filter(name, frequency, filter_range, filter_parameter):
@@ -31,9 +32,9 @@ def give_current_filter(name, frequency, filter_range, filter_parameter):
 def fermi_filter(vrange, bandw, sigm):
     """Build a Fermi-style roll-off filter curve."""
 
-    exp = np.exp(-(np.abs(vrange) - bandw) / sigm)
-
-    return exp / (1 + exp)
+    if not np.isfinite(sigm) or sigm <= 0:
+        raise ValueError("Fermi filter scale must be finite and positive")
+    return expit((bandw - np.abs(vrange)) / sigm)
 
 
 def nuttall_filter(vrange, ipt_freq):
@@ -173,6 +174,8 @@ def rectangular_filter(vrange, ipt_freq):
 def gauss_filter(vrange, ipt_freq, sigm):
     """Build a Gaussian window filter curve within the input frequency bounds."""
 
+    if not np.isfinite(sigm) or sigm <= 0:
+        raise ValueError("Gaussian filter scale must be finite and positive")
     maxfreq = np.abs(ipt_freq)
 
     idx_l = np.searchsorted(vrange, -maxfreq)

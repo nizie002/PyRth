@@ -249,10 +249,11 @@ def response_matrix(domain=np.array([]), x_len=float(1.0)):
 
 @njit(cache=True)
 def lanczos_inner(cap_fost=np.array([]), res_fost=np.array([])):
-    """Compute Foster RC elements via a Lanczos-style recurrence."""
-
+    """Extract Cauer elements from the diagonal Foster system with Lanczos."""
     c_diag = cap_fost
     k_diag = 1.0 / res_fost
+    # Repeated poles share a Krylov dimension.
+    order = len(np.unique(cap_fost * res_fost))
 
     g = np.ones_like(c_diag)
     r = g / c_diag
@@ -272,14 +273,15 @@ def lanczos_inner(cap_fost=np.array([]), res_fost=np.array([])):
     cap.append(1 / (beta**2))
     res.append(-1 / (alpha * cap[0]))
 
-    beta_prev = beta
     cap_prev = cap[0]
     res_prev = res[0]
 
-    res_sum = 0.0
     cap_sum = 0.0
 
-    while cap_sum < 1e4:
+    while len(res) < order and cap_sum < 1e4:
+        # Both the residual norm and the diagonal coefficient are rates.
+        if beta_next <= np.finfo(np.float64).eps * abs(alpha):
+            break
         u = r / beta_next
         alpha = -np.dot(u.T, k_diag * u)
         r = (-(k_diag + alpha * c_diag) * u - beta_next * c_diag * v) / c_diag
@@ -297,7 +299,6 @@ def lanczos_inner(cap_fost=np.array([]), res_fost=np.array([])):
         cap.append(cap_next)
         res.append(res_next)
 
-        res_sum += res_next
         cap_sum += cap_next
 
         cap_prev = cap_next

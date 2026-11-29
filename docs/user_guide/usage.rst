@@ -15,7 +15,7 @@ PyRth offers several evaluation methods to process thermal transient data. The m
   Enables batch processing over multiple parameter configurations. This method iterates over provided iterable keywords and generates a set of evaluation modules.
 
 - :py:meth:`~PyRth.transient_scripts.Evaluation.bootstrap_module`
-  Applies statistical bootstrapping to estimate variability and compute confidence intervals for the calculated thermal properties.
+  Applies statistical bootstrapping to estimate variability and compute pointwise 10th and 90th percentiles for the calculated thermal properties.
 
 - :py:meth:`~PyRth.transient_scripts.Evaluation.optimization_module`
   Optimizes model parameters, refining the fit between the theoretical model and the measured data.
@@ -27,7 +27,7 @@ PyRth offers several evaluation methods to process thermal transient data. The m
   Compares evaluation results, e.g. between theoretical predictions and experimental data or between different evaluation strategies.
 
 - :py:meth:`~PyRth.transient_scripts.Evaluation.temperature_prediction_module`
-  Predicts temperature profiles from measured power data using computed impulse responses and convolution.
+  Predicts temperature changes from measured power data using computed impulse responses and convolution.
 
 
 
@@ -41,7 +41,7 @@ The following examples use measurement data provided under `tests/data` in the r
 - **TEMP_DATA**: Time and temperature differences extracted from ASCII data files (.asc) for thermal response.
 - **Calibration arrays**: `MOSFET_CALIB_DATA` and `LED_CALIB_DATA`, used to convert voltage or resistance readings into temperature.
 
-All data are returned as NumPy arrays of shape `(n, 2)`, with columns `[time, measurement]`. In your own workflows, replace these with your own arrays (e.g., from CSV, T3ster exports, or other sources) before passing to the evaluation methods.
+Measurement data are returned as NumPy arrays of shape `(n, 2)`, with columns `[time, measurement]`. Calibration arrays use `[temperature, voltage]`. In your own workflows, replace these with your own arrays (e.g., from CSV, T3ster exports, or other sources) before passing to the evaluation methods.
 
 Input Modes
 ----------------
@@ -53,9 +53,9 @@ PyRth supports four input modes to describe how raw measurement data is interpre
   - No conversion applied; data are assumed to be impedance already.
   - Use when you have precomputed impedance values.
 
-- **temperature**
-  - Data columns: `[time, temperature_rise]`.
-  - Converts ΔT to Zth = ΔT / P, where `power_step` (W) must be set.
+- **temp**
+  - Data columns: `[time, temperature]`.
+  - Converts ΔT to Zth = ΔT / P, where `power_step` (W) must be set. Use ``is_heating=True`` for a heating step (the default is cooling).
   - Use when your measurement yields temperature vs. time.
 
 - **volt**
@@ -67,12 +67,12 @@ PyRth supports four input modes to describe how raw measurement data is interpre
 - **t3ster**
   - Specialized mode for Siemens T3Ster raw data files.
   - Parses `infile` (`.raw`), `infile_pwr` (`.pwr`), and `infile_tco` (`.tco`) to extract voltage and calibration.
-  - Use when working directly with T3Ster instrument exports.
+  - Use when working directly with legacy T3Ster companion-file exports.
 
 Exports and Naming
 ---------------------
 
-PyRth writes figures to ``<output_dir>/<label>/png`` and CSVs to ``<output_dir>/<label>/csv``. Each artifact is prefixed with a numeric ID so related files stay grouped and sortable. Figures and CSVs share the same scheme:
+PyRth writes figures to ``<output_dir>/<label>/png`` and CSVs to ``<output_dir>/<label>/csv``. Each artifact is prefixed with a numeric ID so related files stay grouped and sortable. CSV IDs have three digits. Figures use the following two-digit IDs:
 
 - **00–03**: raw inputs (voltage, raw temp, extrapolation, cleaned temp)
 - **10–13**: impedance, smoothed impedance, derivative/B(z), FFT
@@ -85,5 +85,5 @@ PyRth writes figures to ``<output_dir>/<label>/png`` and CSVs to ``<output_dir>/
 - **80–84**: bootstrap summaries
 - **90**: utilities/diagnostics (e.g., performance monitor when enabled)
 
-Handler flags (e.g., ``module.data_handlers.add("impedance")``) decide which exporters run; ``save_*`` / ``look_at_*`` toggles control per-artifact emission. If ``perf_eval`` is enabled, a performance CSV/figure is added under the 90-prefix without affecting normal runs.
+Handler flags (e.g., ``module.data_handlers.add("impedance")``) decide which exporters run; ``save_*`` / ``look_at_*`` toggles control per-artifact emission. If ``perf_eval`` is enabled, the performance figure uses prefix ``90`` and its CSV uses ``900``.
 

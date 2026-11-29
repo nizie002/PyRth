@@ -2,7 +2,7 @@ Standard Evaluation Parameters
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``precision`` (default: 250)
-    int: Number of points used for internal calculations involving the impedance curve.
+    int: MPFR significand precision in bits for applicable high-precision Foster/Cauer conversions.
 
 ``log_time_size`` (default: 250)
     int: Number of points in the logarithmically spaced time array used for spectrum calculations.
@@ -14,10 +14,10 @@ Standard Evaluation Parameters
     float: Range parameter for the FFT deconvolution filter (if applicable).
 
 ``filter_parameter`` (default: 0.0)
-    float: Additional parameter for the FFT deconvolution filter (if applicable).
+    float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.
 
 ``deconv_mode`` (default: "bayesian")
-    str: Deconvolution method. Options: 'bayesian', 'fft', 'lasso'.
+    str: Deconvolution method. Options: 'bayesian', 'fourier', 'lasso', 'adaptive'.
 
 ``bay_steps`` (default: 1000)
     int: Number of steps for Bayesian deconvolution.
@@ -50,7 +50,7 @@ Standard Evaluation Parameters
     str: Method for structure function calculation. Options: "sobhy", "lanczos", "boor_golub", "khatwani", "polylong".
 
 ``timespec_interpolate_factor`` (default: 1.0)
-    float: Interpolation factor for the time constant spectrum (used by Lanczos).
+    float: Interpolation factor for the time constant spectrum before Foster conversion.
 
 ``blockwise_sum_width`` (default: 20)
     int: Number of RC rungs to combine for smoothing (used by Lanczos).
@@ -59,10 +59,10 @@ Standard Evaluation Parameters
     dict | None: Dictionary of theoretical inverse specifications.
 
 ``theo_resistances`` (default: None)
-    list | None: List of resistances for the theoretical Foster network model.
+    list | None: Total thermal resistance [K/W] of each uniform RC-line section in the Cauer-type model, starting at the heat source.
 
 ``theo_capacitances`` (default: None)
-    list | None: List of capacitances for the theoretical Foster network model.
+    list | None: Total thermal capacitance [J/K] of each uniform RC-line section in the Cauer-type model, starting at the heat source.
 
 ``theo_time`` (default: [4e-08, 1000.0])
     list[float, float]: Time range [start, end] in seconds for theoretical model calculation.
@@ -77,7 +77,7 @@ Standard Evaluation Parameters
     float: Angle (radians) to rotate Z(s) into the complex plane for theoretical calculations to avoid singularities.
 
 ``calib`` (default: None)
-    np.ndarray | None: 2D array of calibration data [temps, voltages]. Required if input_mode is 'voltage'.
+    np.ndarray | None: 2D array of calibration data [temperature, voltage]. Required if input_mode is 'volt'.
 
 ``kfac_fit_deg`` (default: 2)
     int: Degree of the polynomial fit for K-factor calculation from calibration data.
@@ -115,14 +115,17 @@ Standard Evaluation Parameters
 ``power_data`` (default: None)
     np.ndarray | None: Excitation power curve for temperature prediction. 2D array: [time, power].
 
-``lin_sampling_period`` (default: 1e-03)
+``lin_sampling_period`` (default: 0.001)
     float: Sampling period [s] for linear interpolation of the impulse response in temperature prediction.
 
+``perf_eval`` (default: False)
+    bool: Enable optional performance monitoring for major pipeline stages.
+
 ``minimum_window_length`` (default: 0.35)
-    float: Minimum window length (in log10(time) units) for the adaptive derivative calculation.
+    float: Minimum half-width in natural-log time units for the adaptive derivative calculation.
 
 ``maximum_window_length`` (default: 3.0)
-    float: Maximum window length (in log10(time) units) for the adaptive derivative calculation.
+    float: Maximum half-width in natural-log time units for the adaptive derivative calculation.
 
 ``minimum_window_size`` (default: 70)
     int: Minimum number of data points within the derivative calculation window.
@@ -131,7 +134,7 @@ Standard Evaluation Parameters
     float: Increment (+/-) applied to the window length during the adaptive derivative calculation update step.
 
 ``expected_var`` (default: 0.09)
-    float: Expected variance of the noise in the thermal transient data, used in derivative calculation.
+    float: Expected noise standard deviation in impedance units, used by the derivative estimator and synthetic bootstrap data.
 
 ``min_index`` (default: 3)
     int: Minimum index from which to start the derivative calculation.
@@ -149,10 +152,10 @@ Standard Evaluation Parameters
     str: Method to determine the initial structure function approximation for optimization.
 
 ``opt_model_layers`` (default: 10)
-    int: Number of RC layers (Foster elements) for the optimization model.
+    int: Number of uniform RC-line sections in the optimization model.
 
 ``input_mode`` (default: "impedance")
-    str: Input data type. Options: 'impedance', 'temperature', 'voltage'.
+    str: Input data type. Options: 'impedance', 'temp', 'volt', 't3ster'.
 
 ``calc_struc`` (default: True)
     bool: Whether to calculate the structure function after impedance calculation.
@@ -171,6 +174,9 @@ Standard Evaluation Parameters
 
 ``normalize_impedance_to_previous`` (default: False)
     bool: In batch processing, normalize subsequent impedance curves to the first one.
+
+``early_zth_time`` (default: 0.0001)
+    float | (float, float): Reference time or interval [start, stop] in seconds used to sample/average Zth when normalizing consecutive impedance runs.
 
 ``evaluation_type`` (default: "standard")
     str: Type of evaluation module to run within `standard_module_set`.

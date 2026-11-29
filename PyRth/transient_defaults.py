@@ -36,7 +36,7 @@ class EvalDefaults:
 
     precision: int = doc_field(
         default=250,
-        doc="int: Number of points used for internal calculations involving the impedance curve.",
+        doc="int: MPFR significand precision in bits for applicable high-precision Foster/Cauer conversions.",
     )
     log_time_size: int = doc_field(
         default=250,
@@ -52,11 +52,11 @@ class EvalDefaults:
     )
     filter_parameter: float = doc_field(
         default=0.0,
-        doc="float: Additional parameter for the FFT deconvolution filter (if applicable).",
+        doc="float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.",
     )
     deconv_mode: str = doc_field(
         default="bayesian",
-        doc="str: Deconvolution method. Options: 'bayesian', 'fft', 'lasso'.",
+        doc="str: Deconvolution method. Options: 'bayesian', 'fourier', 'lasso', 'adaptive'.",
     )
     bay_steps: int = doc_field(
         default=1000,
@@ -100,7 +100,7 @@ class EvalDefaults:
     )
     timespec_interpolate_factor: float = doc_field(
         default=1.0,
-        doc="float: Interpolation factor for the time constant spectrum (used by Lanczos).",
+        doc="float: Interpolation factor for the time constant spectrum before Foster conversion.",
     )
     blockwise_sum_width: int = doc_field(
         default=20,
@@ -112,11 +112,11 @@ class EvalDefaults:
     )
     theo_resistances: Optional[List[float]] = doc_field(
         default=None,
-        doc="list | None: List of resistances for the theoretical Foster network model.",
+        doc="list | None: Total thermal resistance [K/W] of each uniform RC-line section in the Cauer-type model, starting at the heat source.",
     )
     theo_capacitances: Optional[List[float]] = doc_field(
         default=None,
-        doc="list | None: List of capacitances for the theoretical Foster network model.",
+        doc="list | None: Total thermal capacitance [J/K] of each uniform RC-line section in the Cauer-type model, starting at the heat source.",
     )
     theo_time: List[float] = doc_field(
         default_factory=lambda: [4e-8, 1e3],
@@ -136,7 +136,7 @@ class EvalDefaults:
     )
     calib: Optional[np.ndarray] = doc_field(
         default=None,
-        doc="np.ndarray | None: 2D array of calibration data [temps, voltages]. Required if input_mode is 'voltage'.",
+        doc="np.ndarray | None: 2D array of calibration data [temperature, voltage]. Required if input_mode is 'volt'.",
     )
     kfac_fit_deg: int = doc_field(
         default=2,
@@ -196,11 +196,11 @@ class EvalDefaults:
     )
     minimum_window_length: float = doc_field(
         default=0.35,
-        doc="float: Minimum window length (in log10(time) units) for the adaptive derivative calculation.",
+        doc="float: Minimum half-width in natural-log time units for the adaptive derivative calculation.",
     )
     maximum_window_length: float = doc_field(
         default=3.0,
-        doc="float: Maximum window length (in log10(time) units) for the adaptive derivative calculation.",
+        doc="float: Maximum half-width in natural-log time units for the adaptive derivative calculation.",
     )
     minimum_window_size: int = doc_field(
         default=70,
@@ -212,7 +212,7 @@ class EvalDefaults:
     )
     expected_var: float = doc_field(
         default=0.09,
-        doc="float: Expected variance of the noise in the thermal transient data, used in derivative calculation.",
+        doc="float: Expected noise standard deviation in impedance units, used by the derivative estimator and synthetic bootstrap data.",
     )
     min_index: int = doc_field(
         default=3,
@@ -236,11 +236,11 @@ class EvalDefaults:
     )
     opt_model_layers: int = doc_field(
         default=10,
-        doc="int: Number of RC layers (Foster elements) for the optimization model.",
+        doc="int: Number of uniform RC-line sections in the optimization model.",
     )
     input_mode: str = doc_field(
         default="impedance",
-        doc="str: Input data type. Options: 'impedance', 'temperature', 'voltage'.",
+        doc="str: Input data type. Options: 'impedance', 'temp', 'volt', 't3ster'.",
     )
     calc_struc: bool = doc_field(
         default=True,

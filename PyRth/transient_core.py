@@ -11,7 +11,6 @@ import gmpy2 as gp
 import numpy as np
 import numpy.fft as fftpack
 import numpy.polynomial.polynomial as poly
-import scipy.interpolate as interp
 
 from sklearn.linear_model import Lasso, LassoCV
 from sklearn.metrics import r2_score
@@ -638,16 +637,22 @@ class StructureFunction(dbase.StructureParameters):
         MPFR-based rational reconstruction and every Foster→Cauer converter.
         """
 
-        factor = int(self.timespec_interpolate_factor)
-
-        if factor > 1:
-            f = interp.InterpolatedUnivariateSpline(self.log_time_pad, self.time_spec)
+        sample_count = len(self.log_time_pad)
+        refined_count = round(sample_count * self.timespec_interpolate_factor)
+        if refined_count > sample_count:
             int_log_time = np.linspace(
-                self.log_time_pad.min(),
-                self.log_time_pad.max(),
-                len(self.log_time_pad) * factor,
+                self.log_time_pad[0], self.log_time_pad[-1], refined_count
             )
-            int_time_spec = f(self.log_time_pad)
+            # Interpolate on the physical log-time grid, then conserve the
+            # total positive resistance before applying the branch cutoff.
+            int_time_spec = np.interp(
+                int_log_time, self.log_time_pad, self.time_spec
+            )
+            int_time_spec = np.maximum(int_time_spec, 0.0)
+            old_mass = np.sum(np.maximum(self.time_spec, 0.0))
+            new_mass = np.sum(int_time_spec)
+            if new_mass > 0.0:
+                int_time_spec *= old_mass / new_mass
         else:
             int_log_time = self.log_time_pad.copy()
             int_time_spec = self.time_spec.copy()
@@ -746,9 +751,9 @@ class StructureFunction(dbase.StructureParameters):
 
         if self.blockwise_sum_width > 1:
 
-            num_blocks = len(self.cau_res) // self.blockwise_sum_width
-
-            indices = np.arange(num_blocks) * self.blockwise_sum_width
+            # Start each fixed-width block; reduceat naturally extends the
+            # final block to the end of the array.
+            indices = np.arange(0, len(self.cau_res), self.blockwise_sum_width)
 
             self.cau_res = np.add.reduceat(self.cau_res, indices)
             self.cau_cap = np.add.reduceat(self.cau_cap, indices)
@@ -773,9 +778,7 @@ class StructureFunction(dbase.StructureParameters):
     def _finalize_cauer(self):
         """Common post-processing after Cauer ladder generation."""
 
-        if np.any(self.cau_res[self.cau_res < 0.0]) or np.any(
-            self.cau_res[self.cau_cap < 0.0]
-        ):
+        if np.any(self.cau_res < 0.0) or np.any(self.cau_cap < 0.0):
             logger.error(
                 "negative structure-function values detected for n_terms=%d", len(self.cau_cap)
             )

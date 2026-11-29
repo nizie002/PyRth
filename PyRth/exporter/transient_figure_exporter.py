@@ -292,7 +292,8 @@ class FigureExporter(BaseExporter):
     def impedance_data_handler(self, module):
         """Plot impedance curves, derivatives, and B(z) signatures."""
 
-        self.initialize_registered_figures(["impedance", "deriv", "bz"], module)
+        keys = ["impedance"] if module.only_make_z else ["impedance", "deriv", "bz"]
+        self.initialize_registered_figures(keys, module)
 
     def fft_data_handler(self, module):
         """Plot the FFT magnitude and window."""

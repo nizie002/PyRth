@@ -50,19 +50,19 @@ class TransientOptimizer:
 
     @functools.lru_cache(maxsize=80)
     def give_rung_imp(self, res, cap):
-        """Compute impedance terms for a Foster rung using the cached complex time."""
+        """Compute impedance terms for a uniform RC-line section using the cached complex time."""
         gamma_l = np.sqrt(res * cap * self.complex_time)
         z_null = np.sqrt(res / (cap * self.complex_time))
         tanh_gamma_l = self.cm_tanh(gamma_l)
         return (z_null, tanh_gamma_l)
 
     def struc_to_time_const(self, theo_log_time, delta, resistances, capacitances):
-        """Transform a Foster ladder into its logarithmic time-constant spectrum.
+        """Transform a piecewise-uniform RC line into its logarithmic time-constant spectrum.
 
         The method accepts the theoretical log-time axis, the Laplace contour
-        rotation ``delta``, and arrays of rung resistances/capacitances ordered
+        rotation ``delta``, and arrays of total section resistances/capacitances ordered
         from the heat source.  It evaluates the impedance along the contour and
-        returns the corresponding time-constant density."""
+        returns the resistance per logarithmic time-constant bin."""
         if self.complex_time is None:
             self.complex_time = -complex(math.cos(delta), math.sin(delta)) * np.exp(
                 -theo_log_time
@@ -98,7 +98,7 @@ class TransientOptimizer:
         """Return interpolated cumulative resistance/capacitance curves.
 
         Given a requested sample count and the raw rung values, the helper
-        accumulates the Foster ladder, inserts intermediate points to preserve
+        accumulates the RC-line section totals, inserts intermediate points to preserve
         break locations, and interpolates the cumulative capacitance onto the
         refined grid."""
         n = len(resistances)

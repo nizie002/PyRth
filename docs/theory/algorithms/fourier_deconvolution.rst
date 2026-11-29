@@ -59,9 +59,9 @@ FFT reconstructs :math:`R(\zeta)`.
 **Padding**
 
 Because the FFT assumes circular convolution, the impulse response is
-normally **zero-padded** to at least twice its original length.  Padding
-helps to avoid wrap-around artefacts and to match the length demanded by
-the chosen window function.
+**zero-padded at both ends** according to ``pad_factor_pre`` and
+``pad_factor_after`` (the defaults add about 1% at each end). Padding helps
+reduce wrap-around artefacts.
 
 .. _nid_freq_windows:
 
@@ -102,7 +102,7 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
        \;=\;
      \sin^2\!\Bigl(\pi n/N_W\Bigr).
 
-* **Gaussian** – width controlled by :math:`\sigma\le0.5`
+* **Gaussian** – positive width :math:`\sigma>0`
 
   .. math::
 
@@ -141,6 +141,6 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
 
   Parameters
 
-  * :math:`\mu`  – half-width of the transition band,
-  * :math:`\beta` – slope (small :math:`\beta` ⇒ sharper edge).
+  * :math:`\mu`  – frequency magnitude at which the gain is one half,
+  * :math:`\beta` – positive slope scale (small :math:`\beta` ⇒ sharper edge).
 

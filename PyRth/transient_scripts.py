@@ -13,7 +13,6 @@ from itertools import zip_longest
 import numpy as np
 import scipy.interpolate as ipl
 import scipy.optimize as spo
-import scipy.integrate as sin
 from scipy.signal import fftconvolve
 
 from .utils import transient_utils as utl
@@ -277,8 +276,8 @@ class Evaluation:
                 module.label,
             )
 
-        if module.save_back_impedance or (
-            (module.look_at_backwards_imp_deriv or module.look_at_backwards_impedance)
+        if not module.only_make_z and (
+            module.save_back_impedance or module.look_at_backwards_imp_deriv or module.look_at_backwards_impedance
         ):
             inverse_module = trop.TransientOptimizer()
 
@@ -560,11 +559,7 @@ class Evaluation:
             module.boot_results_timeconst[n, :] = getattr(
                 boot_module, time_const_name
             ).flatten()
-            module.boot_results_sum_timeconst[n, :] = sin.cumulative_trapezoid(
-                getattr(boot_module, time_const_name).flatten(),
-                x=getattr(boot_module, deriv_time_name).flatten(),
-                initial=0.0,
-            )
+            module.boot_results_sum_timeconst[n, :] = np.cumsum(module.boot_results_timeconst[n])
             module.boot_results_struc_res[n] = getattr(
                 boot_module, int_cau_res_name
             ).flatten()
@@ -583,24 +578,24 @@ class Evaluation:
         module.boot_deriv_time = getattr(boot_module, deriv_time_name).flatten()
 
         module.boot_imp_av = np.median(module.boot_results_imp, axis=0)
-        module.boot_imp_perc_u, module.boot_imp_perc_l = np.percentile(
+        module.boot_imp_perc_l, module.boot_imp_perc_u = np.percentile(
             module.boot_results_imp, [10, 90], axis=0
         )
 
         module.boot_deriv_av = np.median(module.boot_results_deriv, axis=0)
-        module.boot_deriv_perc_u, module.boot_deriv_perc_l = np.percentile(
+        module.boot_deriv_perc_l, module.boot_deriv_perc_u = np.percentile(
             module.boot_results_deriv, [10, 90], axis=0
         )
 
         module.boot_time_spec_av = np.median(module.boot_results_timeconst, axis=0)
-        module.boot_time_spec_perc_u, module.boot_time_spec_perc_l = np.percentile(
+        module.boot_time_spec_perc_l, module.boot_time_spec_perc_u = np.percentile(
             module.boot_results_timeconst, [10, 90], axis=0
         )
 
         module.boot_sum_time_spec_av = np.median(
             module.boot_results_sum_timeconst, axis=0
         )
-        module.boot_sum_time_spec_perc_u, module.boot_sum_time_spec_perc_l = (
+        module.boot_sum_time_spec_perc_l, module.boot_sum_time_spec_perc_u = (
             np.percentile(module.boot_results_sum_timeconst, [10, 90], axis=0)
         )
 
@@ -634,7 +629,7 @@ class Evaluation:
                     n_vals += 1
 
             module.boot_struc_cap_av[res_idx] = np.median(vals[:n_vals])
-            module.boot_struc_cap_perc_u[res_idx], module.boot_struc_cap_perc_l[res_idx] = (
+            module.boot_struc_cap_perc_l[res_idx], module.boot_struc_cap_perc_u[res_idx] = (
                 np.percentile(vals[:n_vals], [10, 90])
             )
 
@@ -671,21 +666,21 @@ class Evaluation:
 
         opt_module = trop.TransientOptimizer(self.parameters)
 
-        if not module.opt_use_extrapolate:
+        if not module.opt_use_extrapolate and module.lower_fit_limit is not None:
             logger.debug(
                 "Restricting optimization window for '%s' starting at %.3e s",
                 module.label,
                 module.lower_fit_limit,
             )
 
-            lower_fit_index = np.searchsorted(
-                module.theo_log_time, np.log(module.lower_fit_limit)
-            )
+            lower_fit_index = np.searchsorted(module.time, module.lower_fit_limit)
+            if lower_fit_index == len(module.time):
+                raise ValueError("lower_fit_limit exceeds the measured time range.")
 
             module.opt_log_time = module.log_time[lower_fit_index:]
             module.opt_imp = module.impedance[lower_fit_index:]
 
-        elif module.opt_use_extrapolate:
+        else:
             module.opt_log_time = module.log_time
             module.opt_imp = module.impedance
             logger.debug(
@@ -852,31 +847,28 @@ class Evaluation:
         theo_capacitances : list of size N
             List of total capacitances for each constant sections for the piecewise-uniform structure function.
 
-        output_dir : string, default="output\\csv"
-            Output directory for plots saved as PNG-files. Additionally a subfolder
-            named "csv" is created where the CSV files are saved.
+        output_dir : string, default="output"
+            Base output directory. Files are written below ``<output_dir>/<label>/png``
+            and ``<output_dir>/<label>/csv``.
 
         label : string, default="no_label"
             Label of the given parameter set. The label is used for the output files.
 
-        theo_time : list of size 2, default=[-4e-8, 1e3]
+        theo_time : list of size 2, default=[4e-8, 1e3]
             The time range for the thermal impedance in seconds.
 
         theo_time_size : integer, default=30000
             Number of points evenly distributed over the logarithmic time domain.
 
-        theo_delta : float, default=0.5
-            Angle to rotate the integration path into the complex plane.
-
-        theo_added_noise : float
-            The added gaussian noise to the impedance.
-
+        theo_delta : float, default=0.5 * (2*pi/360)
+            Angle in radians to rotate the integration path into the complex plane.
 
         Examples
         --------
         The following example calculates a thermal impedance for structure function with the five sections. The
         thermal impedance, impulse response, time constant spectrum, as well as other results are saved as CSV-files in the folder "theoretical".
 
+        >>> import numpy as np
         >>> import PyRth
         >>> parameters = {
         ...     "output_dir": "theoretical/",
@@ -1109,27 +1101,28 @@ class Evaluation:
 
     def temperature_prediction_module(self, parameters):
         """
-        Predicts the temperature of a system given a power function and an impulse response.
+        Predicts the temperature change of a system given a power function and an impulse response.
         """
-
-        for key, value in parameters.items():
-            self.parameters[key] = value
-
-        evaluation_type = self.parameters.get("evaluation_type")
 
         if parameters.get("power_data") is None:
             raise ValueError("power_data must be provided in parameters.")
 
+        self.parameters = dbase.validate_and_merge_defaults(parameters, self.parameters)
+        evaluation_type = self.parameters["evaluation_type"]
+
         if evaluation_type == "standard":
             module = self._standard_module()
             module.reference_time = np.exp(module.log_time_pad)
-            module.reference_impulse_response = module.imp_deriv_interp
+            log_time_derivative = module.imp_deriv_interp
         elif evaluation_type == "optimization":
             module = self._optimization_module()
             module.reference_time = np.exp(module.theo_log_time)
-            module.reference_impulse_response = module.theo_imp_deriv
+            log_time_derivative = module.theo_imp_deriv
         else:
             raise ValueError("evaluation_type must be 'standard' or 'optimization'.")
+
+        # dZ/dt = (dZ/dln(t)) / t for convolution with power in seconds.
+        module.reference_impulse_response = log_time_derivative / module.reference_time
 
         logger.info(
             "Starting temperature prediction for '%s' using '%s' evaluation",

@@ -110,7 +110,8 @@ Markov parameters :math:`y_1,\,\dots,\,y_{2N}` .
 Triangular calculation table
 ----------------------------
 
-Construct the matrix (only labelled entries shown)
+The table shows the minimum columns needed in each row, with indices starting at one.
+PyRth carries two extra columns because it seeds the second row with :math:`2N+2` Markov parameters.
 
 .. math::
    :label: eq:triangular_matrix
@@ -125,7 +126,8 @@ Construct the matrix (only labelled entries shown)
    \end{pmatrix}
 
 * initialise :math:`A_{1,1}=1` , :math:`A_{2,j}=y_j` ;
-* fill rows :math:`j = 1\ldots 2N` with
+* fill rows :math:`i=3,\ldots,N+1` over the column range shown
+  :math:`j = 1\ldots 2N-2(i-2)` , with
 
   .. math::
      :label: eq:fill_rows

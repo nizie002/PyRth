@@ -26,10 +26,10 @@ Step- and impulse-response
 
   .. math::
 
-     Z_\mathrm{th}(t) = \frac{T_0 - T(t)}{P}
+     Z_\mathrm{th}(t) = \frac{T(t) - T_0}{P}
 
   is the temperature rise (relative to the starting temperature :math:`T_0`)
-  normalised by the applied power step :math:`P`.
+  normalised by the applied heating power step :math:`P`.
 
 * **Impulse response**  
   Differentiate the step response:
@@ -43,7 +43,7 @@ Step- and impulse-response
 
   .. math::
 
-     T(t) = T_0 + \int_0^{t} P(t')\,h(t - t')\,\mathrm{d}\t'
+     T(t) = T_0 + \int_0^{t} P(t')\,h(t - t')\,\mathrm{d}t'
 
   via convolution.
 
@@ -105,7 +105,7 @@ On the logarithmic axis the step response becomes
    a(z) \;=\; \int_{-\infty}^{\infty} R(\zeta)\,
               \bigl(1 - e^{-e^{\,z-\zeta}}\bigr)\,\mathrm{d}\zeta .
 
-Differentiation yields the impulse response
+Differentiation with respect to log time yields :math:`h(z)=t\,\mathrm{d}Z_\mathrm{th}/\mathrm{d}t`
 
 .. math::
 
@@ -147,7 +147,7 @@ From spectrum to RC network
     :width: 600px
     :align: center
 
-    Foster network with series RC branches.
+    Cauer network with series resistances and shunt capacitances.
 
 .. _nid_alternative_route:
 

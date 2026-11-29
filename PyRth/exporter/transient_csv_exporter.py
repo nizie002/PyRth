@@ -26,7 +26,6 @@ import os
 
 import numpy as np
 import numpy.polynomial.polynomial as poly
-import scipy.integrate as sin
 
 from .transient_base_exporter import BaseExporter
 
@@ -136,13 +135,18 @@ class CSVExporter(BaseExporter):
 
     def impedance_data_handler(self, module):
         """Export impedance step, smoothed impedance, derivative, and B(z)."""
-        return [
+        saved = [
             self.save_csv(
                 module.save_impedance,
                 self.construct_filename(module, "impedance", prefix="100"),
                 np.exp(module.log_time),
                 module.impedance,
-            ),
+            )
+        ]
+        if module.only_make_z:
+            return saved
+
+        return saved + [
             self.save_csv(
                 module.save_impedance_smooth,
                 self.construct_filename(module, "impedance_smooth", prefix="101"),
@@ -261,9 +265,7 @@ class CSVExporter(BaseExporter):
 
     def theo_data_handler(self, module):
         """Export theoretical spectra, cumulative spectrum, and impedance/derivative."""
-        sum_theo_time_spec = sin.cumulative_trapezoid(
-            module.theo_time_const, x=module.theo_log_time, initial=0.0
-        )
+        sum_theo_time_spec = np.cumsum(module.theo_time_const)
 
         data_pairs = [
             (np.exp(module.theo_log_time), module.theo_time_const),
@@ -282,11 +284,7 @@ class CSVExporter(BaseExporter):
         save_flags = [
             module.save_theo_time_const,
             module.save_theo_time_const,
-            module.save_theo_time_const,
-            module.save_theo_time_const,
             module.save_theo_imp_deriv,
-            module.save_theo_imp_deriv,
-            module.save_theo_impedance,
             module.save_theo_impedance,
         ]
 
@@ -385,21 +383,21 @@ class CSVExporter(BaseExporter):
         boot_data = [
             (
                 module.save_boot_impedance,
-                "boot_deriv_figure_av",
+                "boot_impedance_av",
                 "800",
                 np.exp(module.boot_imp_time),
                 module.boot_imp_av,
             ),
             (
                 module.save_boot_impedance,
-                "boot_deriv_figure_u",
+                "boot_impedance_u",
                 "801",
                 np.exp(module.boot_imp_time),
                 module.boot_imp_perc_u,
             ),
             (
                 module.save_boot_impedance,
-                "boot_deriv_figure_l",
+                "boot_impedance_l",
                 "802",
                 np.exp(module.boot_imp_time),
                 module.boot_imp_perc_l,

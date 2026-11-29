@@ -35,7 +35,8 @@ For an electrical wire
    \qquad
    y(x)=g+c\,s,
 
-with :math:`s` the complex Laplace variable.  The *Telegrapher* equation
+with :math:`s` the complex Laplace variable. For a section with spatially
+uniform coefficients, the telegrapher equation
 
 .. math::
 
@@ -62,9 +63,9 @@ Driving a load :math:`Z_L` through a length :math:`\Delta x` gives
 .. math::
 
    Z_\text{in}=
-   \overline{Z}_0\;
-   \frac{Z_L\cosh(\gamma\Delta x)+\overline{Z}_0\sinh(\gamma\Delta x)}
-        {\overline{Z}_0\cosh(\gamma\Delta x)+Z_L\sinh(\gamma\Delta x)}.
+   Z_0\;
+   \frac{Z_L\cosh(\gamma\Delta x)+Z_0\sinh(\gamma\Delta x)}
+        {Z_0\cosh(\gamma\Delta x)+Z_L\sinh(\gamma\Delta x)}.
 
 
 Uniform RC Line
@@ -96,7 +97,7 @@ which combine to the *heat equation*
    \frac{1}{r\,c}\,
    \frac{\partial^2 V}{\partial x^2}.
 
-Injecting a charge :math:`Q` at :math:`x=0` gives
+For an infinite line, injecting a total charge :math:`Q` at :math:`x=0` gives
 
 .. math::
 

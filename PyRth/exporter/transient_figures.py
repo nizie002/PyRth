@@ -11,7 +11,6 @@ visualizations.
 
 import numpy as np
 import numpy.polynomial.polynomial as poly
-import scipy.integrate as sin
 import scipy.interpolate as interp
 
 from .transient_base_fig import StructureFigure
@@ -115,6 +114,8 @@ class ZCurveFigure(StructureFigure):
             label="imp." + module.label,
             color=self.next_color(),
         )
+        if module.imp_smooth is None:
+            return
         self.ax.semilogx(
             np.exp(module.log_time_interp),
             module.imp_smooth,
@@ -445,9 +446,7 @@ class TheoSumTimeConstFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
-        sum_theo_time_spec = sin.cumulative_trapezoid(
-            module.theo_time_const, x=module.theo_log_time, initial=0.0
-        )
+        sum_theo_time_spec = np.cumsum(module.theo_time_const)
 
         self.ax.semilogx(
             np.exp(module.theo_log_time),
@@ -907,9 +906,9 @@ class ResidualFigure(StructureFigure):
 class PredictionFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            "Predicted temperature",
+            "Predicted temperature change",
             r"time, $t$, in s",
-            r"temperature, $T$, in $^\circ\!$C",
+            r"temperature change, $\Delta T$, in K",
         )
 
     def plot_module_data(self, module):
@@ -941,7 +940,7 @@ class PredictionImpulseUsedFigure(StructureFigure):
         self.init_axes(
             "Prediction Impulse Response Used",
             r"time, $t$, in s",
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$",
+            r"impulse response, $h$, in K W$^{-1}$ s$^{-1}$",
         )
 
     def plot_module_data(self, module):

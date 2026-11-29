@@ -65,3 +65,13 @@ def bootstrap_assertions(test_case: unittest.TestCase, module: Any) -> None:
         module.repetitions,
         "The first dimension of 'boot_results_sum_timeconst' does not match 'repetitions'",
     )
+
+    for quantity in ("imp", "deriv", "time_spec", "sum_time_spec", "struc_cap"):
+        lower = getattr(module, f"boot_{quantity}_perc_l")
+        median = getattr(module, f"boot_{quantity}_av")
+        upper = getattr(module, f"boot_{quantity}_perc_u")
+        assert np.all(lower <= median) and np.all(median <= upper), quantity
+    np.testing.assert_allclose(
+        module.boot_results_sum_timeconst,
+        np.cumsum(module.boot_results_timeconst, axis=1),
+    )

@@ -83,19 +83,20 @@ the best fit to the measured impedance via
 
 Important implementation notes:
 
-* **Variables.** The solver operates on cumulative resistances (stored as
-	positive differences) and the associated capacitances, giving `2n`
-	scalar unknowns.
-* **Constraints.** Positivity is enforced by parameterising resistances
-	as cumulative sums of positive increments.  Capacitances are bounded
-	away from zero to avoid degenerate time constants.
+* **Variables.** The first half of the decision vector contains cumulative
+  resistance breakpoints. The second half contains logarithms of cumulative
+  capacitances. The objective exponentiates the capacitances, sorts each
+  set of breakpoints, and takes successive differences from zero to obtain
+  each uniform section's total resistance and capacitance.
+* **Constraints.** Each section increment is bounded below by
+  :math:`10^{-10}` in its respective units.
 * **Solvers.** Derivative-free Powell search works well for smooth
 	problems; COBYLA is available when explicit inequality constraints are
 	desired.  Both are provided by SciPy and integrate cleanly with the
 	PyRth optimiser wrapper.
-* **Precision.** The forward impedance calculation honours the MPFR
-	precision configured in :class:`PyRth.transient_defaults.StructureParameters`,
-	ensuring consistency with high-precision Foster→Cauer routines.
+* **Precision.** The distributed RC-line forward calculation uses NumPy
+  complex128 arithmetic. The ``precision`` option sets MPFR significand
+  precision in bits for the high-precision Foster-to-Cauer conversions.
 
 Optimising in impedance space naturally produces smooth impulse
 responses, spectra and structure functions without reintroducing the
@@ -108,7 +109,7 @@ Assessing Accuracy
 PyRth uses three metrics when comparing optimisation runs to classical
 deconvolution results or to synthetic reference data:
 
-* :math:`m_R` – root-mean-square difference between *integrated*
+* :math:`m_R` – L2 integral norm of the difference between cumulative
 	time-constant spectra.
 * :math:`m_S` – integral of the absolute logarithmic deviation between
 	cumulative structure functions over a shared resistance range.

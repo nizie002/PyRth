@@ -10,7 +10,7 @@ alternative that needs only vector operations and produces the Cauer
 elements *on the fly*.
 
 The Foster ladder that comes straight from the time-constant spectrum is a
-**parallel** network whose branch voltages obey a *first-order differential
+series connection of parallel RC cells whose cell voltages obey a *first-order differential
 equation*. The **Lanczos iteration** turns that differential-equation view into a
 numerically efficient recipe for building the equivalent **series** Cauer
 ladder, one resistor–capacitor pair at a time.
@@ -21,7 +21,7 @@ ladder, one resistor–capacitor pair at a time.
    :width: 600px
    :align: center
 
-   Foster network with series RC branches.
+   Foster network with parallel RC cells connected in series.
 
 Foster Network as Differential-Equation
 -------------------------------------------------
@@ -63,8 +63,9 @@ Lanczos in a Nutshell
 * Project the diagonal pair :math:`(\mathbf C,\mathbf K)` onto a Krylov
   sub-space that is orthogonal with respect to the
   :math:`\mathbf C`-weighted inner product.
-* The projection produces a *tridiagonal* matrix :math:`\mathbf T`
-  whose entries are the Cauer resistances and capacitances.
+* The projection produces recurrence coefficients for a *tridiagonal*
+  matrix :math:`\mathbf T`. A separate extraction recurrence maps them to
+  the Cauer resistances and capacitances.
 * One Lanczos iteration = one extra rung in the ladder.
 
 
@@ -122,26 +123,17 @@ Subsequent pairs  (:math:`k \ge 2`)
 
 .. math::
 
-   C'_k = \frac{1}{\beta_{k-1}^{2}\,r_{k-1}^{2}\,c_{k-1}},\qquad
-   R'_k = -\frac{1}{\alpha_k c_k + 1/r_{k-1}}.
+   C'_k = \frac{r_{k-1}^{2}}{\beta_{k-1}^{2}\,c_{k-1}},\qquad
+   R'_k = -\frac{1}{\alpha_k c_k + r_{k-1}}.
 
-Each step adds one section to the series ladder; stop when the desired
-cumulative resistance is reached or when :math:`\beta_k` underflows.
+Each iteration adds one rung. PyRth stops at the number of distinct Foster
+poles or when the residual norm falls to machine precision relative to
+the current diagonal coefficient. It also stops if the next element is
+nonpositive or once capacitances accumulated after the first rung reach
+:math:`10^4` J/K. A numerical stopping point does not identify a material
+boundary.
 
 **Why Use Lanczos?**
 
-The Lanczos method offers significant advantages: it's computationally
-efficient with complexity linear in the number of Foster branches, avoiding
-large matrix multiplications and high-order polynomial divisions; it provides
-excellent numerical stability in ordinary double precision for hundreds of
-ladder sections as coefficients remain :math:`\mathcal{O}(1)`; and it delivers
-progressive output where the first few Cauer elements appear after only a
-handful of iterations, making it particularly suitable for on-line identification.
-
-**Practical Tips**
-
-For optimal performance when implementing the Lanczos method, consider
-rescaling :math:`s` by the geometric mean of all time-constants to keep
-:math:`\alpha_k` near –1 … 0, and you can safely terminate the algorithm
-when :math:`\beta_k/\beta_0 < 10^{-12}` as the remaining ladder will have
-negligible influence on the impedance.
+The recurrence costs :math:`O(N)` per rung for :math:`N` branches and
+:math:`O(Nm)` for :math:`m` rungs. PyRth returns the ladder after the loop.

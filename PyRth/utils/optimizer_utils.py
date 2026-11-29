@@ -1,7 +1,6 @@
 """Utility helpers for optimizer objective calculations."""
 
 import numpy as np
-from scipy.integrate import cumulative_trapezoid
 
 
 def ext_weighted_diff(x_vals, y_1, y_2, weight):
@@ -40,32 +39,46 @@ def weighted_relativ_diff(x_vals, y_1, y_2):
 
 
 def l2_norm_time_const(theo_x, theo_y, compare_x, compare_y, sum_given=False):
-    """Compare accumulated time constants via trapezoidal integrals."""
+    """Compare cumulative time-constant *bin masses* on a common domain.
 
-    sum_theo_y = cumulative_trapezoid(theo_y, x=theo_x, initial=0.0)
-    if not sum_given:
-        sum_compare_y = cumulative_trapezoid(compare_y, x=compare_x, initial=0.0)
-    else:
-        sum_compare_y = compare_y
-    dex1 = np.searchsorted(theo_x, compare_x[0])
-    dex2 = np.searchsorted(theo_x, compare_x[-1])
-    theo_x_small = theo_x[dex1:dex2]
-    sum_compare_y_fine = np.interp(theo_x_small, compare_x, sum_compare_y)
-    return np.sqrt(
-        np.trapezoid((sum_compare_y_fine - sum_theo_y[dex1:dex2]) ** 2, x=theo_x_small)
+    Accumulate resistance per bin once. With ``sum_given=True``, the comparison
+    input already contains cumulative resistance.
+    """
+
+    theo_x = np.asarray(theo_x)
+    compare_x = np.asarray(compare_x)
+    sum_theo_y = np.cumsum(np.asarray(theo_y))
+    sum_compare_y = (
+        np.asarray(compare_y)
+        if sum_given
+        else np.cumsum(np.asarray(compare_y))
     )
+    lo = max(theo_x[0], compare_x[0])
+    hi = min(theo_x[-1], compare_x[-1])
+    if hi <= lo:
+        raise ValueError("time-constant domains do not overlap")
+    common_x = np.union1d(theo_x, compare_x)
+    common_x = common_x[(common_x >= lo) & (common_x <= hi)]
+    theo_c = np.interp(common_x, theo_x, sum_theo_y)
+    compare_c = np.interp(common_x, compare_x, sum_compare_y)
+    return np.sqrt(np.trapezoid((compare_c - theo_c) ** 2, x=common_x))
 
 
 def norm_structure(theo_x, theo_y, compare_x, compare_y):
-    """Score structure functions by integrating absolute log-differences."""
+    """Integrate absolute log differences over the shared resistance range."""
 
-    theo_x = theo_x[1:]
-    theo_y = theo_y[1:]
-    min_res = theo_x[0]
-    max_res = compare_x[-1]
-    compare_y_capped = np.clip(compare_y, None, 1e6)  # Cap to avoid punishing divergence
-    res_fine = np.linspace(min_res, max_res, int(1e6))
-    theo_y_fine = np.interp(res_fine, theo_x, theo_y)
+    theo_x = np.asarray(theo_x)
+    theo_y = np.asarray(theo_y)
+    compare_x = np.asarray(compare_x)
+    compare_y = np.asarray(compare_y)
+    min_res = max(theo_x[0], compare_x[0])
+    max_res = min(theo_x[-1], compare_x[-1])
+    if max_res <= min_res:
+        raise ValueError("structure-function resistance domains do not overlap")
+    compare_y_capped = np.clip(compare_y, 1e-300, 1e6)
+    theo_y_capped = np.clip(theo_y, 1e-300, 1e6)
+    res_fine = np.linspace(min_res, max_res, 1_000_000)
+    theo_y_fine = np.interp(res_fine, theo_x, theo_y_capped)
     compare_y_fine = np.interp(res_fine, compare_x, compare_y_capped)
     theo_y_fine = np.log(theo_y_fine)
     compare_y_fine = np.log(compare_y_fine)

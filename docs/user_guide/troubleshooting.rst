@@ -1,7 +1,7 @@
 Troubleshooting
 ==================
 
-This section provides guidance on common issues and troubleshooting steps when using PyRth. On a range of examples and scenarios, we will cover how to resolve typical problems that users may encounter during network identification, deconvolution, and thermal transient analysis. This includes the steps of impedance calculation, derivation, deconvolution, and structure function analysis.
+This section describes common issues in impedance calculation, derivation, deconvolution, and structure function analysis.
 
 .. toctree::
    :maxdepth: 3
