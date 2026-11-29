@@ -1,9 +1,10 @@
 """Small physical invariants for Foster-to-Cauer conversion helpers."""
 
 import numpy as np
-from gmpy2 import mpfr
+import pytest
 
 from PyRth import Evaluation, transient_engine, transient_mpfr_utils
+from PyRth.transient_core import StructureFunction
 from PyRth.transient_mpfr_utils import boor_golub_cauer
 
 
@@ -57,24 +58,29 @@ def test_lanczos_uses_distinct_foster_rates_as_order():
     assert np.all(np.isfinite(capa))
 
 
-def test_boor_golub_matches_foster_impedance_at_frequencies():
-    foster_r = [1.0, 2.0, 3.0]
-    foster_c = [1.0, 2.0, 4.0]
-    cauer_r, cauer_c = boor_golub_cauer(
-        [mpfr(str(value)) for value in foster_r],
-        [mpfr(str(value)) for value in foster_c],
-    )
+@pytest.mark.parametrize(("method", "convert"), [
+    ("sobhy", StructureFunction.j_fraction_methods),
+    ("khatwani", StructureFunction.j_fraction_methods),
+    ("polylong", StructureFunction.poly_long_div),
+    ("boor_golub", StructureFunction.boor_golub),
+    ("lanczos", StructureFunction.lanczos),
+])
+def test_converter_matches_foster_impedance_at_frequencies(method, convert):
+    foster_r = np.array([1.0, 2.0, 3.0])
+    foster_c = np.array([1.0, 2.0, 4.0])
+    s = np.array([0j, 0.1j, 1j, 10j])
+    foster_z = sum(r / (1 + s * r * c) for r, c in zip(foster_r, foster_c))
 
-    def cauer_impedance(s):
-        z = cauer_r[-1]
-        for index in range(len(cauer_r) - 1, 0, -1):
-            z = 1.0 / (s * cauer_c[index] + 1.0 / z)
-            z = cauer_r[index - 1] + z
-        return 1.0 / (s * cauer_c[0] + 1.0 / z)
+    module = StructureFunction({"struc_method": method, "blockwise_sum_width": 1})
+    module.therm_resist_fost = foster_r
+    module.therm_capa_fost = foster_c
+    if method != "lanczos":
+        module.mpfr_foster_impedance()
+    convert(module)
 
-    for frequency in (0, 0.1j, 1j, 10j):
-        foster_z = sum(
-            resistance / (1.0 + frequency * resistance * capacitance)
-            for resistance, capacitance in zip(foster_r, foster_c)
-        )
-        np.testing.assert_allclose(cauer_impedance(frequency), foster_z, rtol=1e-12)
+    assert len(module.cau_res) == len(module.cau_cap) == len(foster_r)
+    # Work from the shorted end toward the port. Each C shunts the remaining R + Z.
+    cauer_z = np.zeros_like(s)
+    for r, c in zip(module.cau_res[::-1], module.cau_cap[::-1]):
+        cauer_z = 1 / (s * c + 1 / (r + cauer_z))
+    np.testing.assert_allclose(cauer_z, foster_z, rtol=1e-12)
