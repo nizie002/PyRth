@@ -393,60 +393,105 @@ def solve_bayesian(domain, observed, steps, solver="auto"):
 
 
 @njit(cache=True)
+def _append_lanczos_pole(edges, order, root_rate, cosine, sine):
+    """Reduce the current chain plus one Foster pole by plane rotations."""
+    # The old chain and the new pole start uncoupled. The source excites
+    # their first nodes in the proportions (cosine, sine). At each node
+    # the outgoing couplings form the block [[old_edge, old_to_spare],
+    # [0, pole_to_spare]]. Rotate its rows to the source direction and its
+    # orthogonal complement. The first row's norm is the new chain edge,
+    # and the second row supplies the spare couplings for the next node.
+    old_to_spare = 0.0
+    pole_to_spare = root_rate
+    for k in range(2 * order):
+        old_edge = edges[k] if k < 2 * order - 1 else 0.0
+        along_chain = cosine * old_edge
+        toward_spare = cosine * old_to_spare + sine * pole_to_spare
+        edge = np.hypot(along_chain, toward_spare)
+        if edge == 0.0:
+            # The remaining subspace is disconnected from the source. A
+            # passive finite RC ladder must end on a resistance (odd node).
+            if k % 2 == 0:
+                raise FloatingPointError("Lanczos encountered a zero conductance factor")
+            return (k + 1) // 2
+
+        edges[k] = edge
+        old_to_spare, pole_to_spare = (
+            -sine * old_edge, cosine * pole_to_spare - sine * old_to_spare
+        )
+        cosine, sine = along_chain / edge, toward_spare / edge
+
+    edges[2 * order] = abs(pole_to_spare)
+    return order + 1
+
+
+@njit(cache=True)
 def lanczos_inner(cap_fost=np.array([]), res_fost=np.array([])):
-    """Extract Cauer elements from the diagonal Foster system with Lanczos."""
-    c_diag = cap_fost
-    k_diag = 1.0 / res_fost
-    # Repeated poles share a Krylov dimension.
-    order = len(np.unique(cap_fost * res_fost))
+    """Build the square-root Lanczos chain for a positive Foster network."""
+    if len(cap_fost) == 0 or len(cap_fost) != len(res_fost):
+        raise ValueError("Supply matching nonempty Foster resistance and capacitance arrays")
+    resistances = np.asarray(res_fost, dtype=np.float64)
+    tau = resistances * np.asarray(cap_fost, dtype=np.float64)
+    if np.any(resistances <= 0) or np.any(tau <= 0) or not np.all(np.isfinite(tau)):
+        raise ValueError("Foster branches must have finite positive resistances and time constants")
 
-    g = np.ones_like(c_diag)
-    r = g / c_diag
+    # The symmetric square-root pencil has two nodes per Foster pole,
+    # coupled by 1/sqrt(R*C), and source amplitude 1/sqrt(C) at its port.
+    # Orthogonal rotations keep it bidiagonal as each distinct pole is added.
+    # Add slow poles first so progressively stronger source amplitudes
+    # do not accumulate as tiny updates to a large source norm.
+    indices = np.argsort(tau)[::-1]
+    edges = np.empty(2 * len(tau) - 1)
+    source_norm = 0.0
+    order = 0
+    distinct_poles = 0
+    i = 0
+    while i < len(indices):
+        pole = tau[indices[i]]
+        resistance = resistances[indices[i]]
+        i += 1
+        while i < len(indices) and tau[indices[i]] == pole:
+            resistance += resistances[indices[i]]
+            i += 1
+        distinct_poles += 1
+        root_rate = 1.0 / np.sqrt(pole)
+        amplitude = np.sqrt(resistance) * root_rate
+        norm = np.hypot(source_norm, amplitude)
+        if order == 0:
+            edges[0] = root_rate
+            order = 1
+        else:
+            order = _append_lanczos_pole(
+                edges, order, root_rate, source_norm / norm, amplitude / norm
+            )
+        source_norm = norm
 
-    beta = np.sqrt(np.dot(r.T, g))
-    v = np.zeros_like(r)
-
+    # The bidiagonal entries are 1/sqrt(C_i*R_i) on the diagonal
+    # and 1/sqrt(R_i*C_{i+1}) immediately below it.
+    root_cap = 1.0 / source_norm
+    total_capacitance = 0.0
     res = []
     cap = []
-
-    u = r / beta
-    alpha = -np.dot(u.T, k_diag * u)
-    r = (-(k_diag + alpha * c_diag) * u - beta * c_diag * v) / c_diag
-    beta_next = np.sqrt(np.dot(r.T, c_diag * r))
-    v = u
-
-    cap.append(1 / (beta**2))
-    res.append(-1 / (alpha * cap[0]))
-
-    cap_prev = cap[0]
-    res_prev = res[0]
-
-    cap_sum = 0.0
-
-    while len(res) < order and cap_sum < 1e4:
-        # Both the residual norm and the diagonal coefficient are rates.
-        if beta_next <= np.finfo(np.float64).eps * abs(alpha):
+    for i in range(order):
+        if root_cap == 0.0 or edges[2 * i] == 0.0:
             break
-        u = r / beta_next
-        alpha = -np.dot(u.T, k_diag * u)
-        r = (-(k_diag + alpha * c_diag) * u - beta_next * c_diag * v) / c_diag
-        beta_prev = beta_next
-        beta_next = np.sqrt(np.dot(r.T, c_diag * r))
-
-        v = u
-
-        cap_next = 1.0 / (beta_prev**2.0 * res_prev**2.0 * cap_prev)
-        res_next = -1.0 / (alpha * cap_next + 1.0 / res_prev)
-
-        if res_next <= 0.0 or cap_next <= 0.0:
+        root_res = (1.0 / root_cap) / edges[2 * i]
+        resistance, capacitance = root_res * root_res, root_cap * root_cap
+        if not (0.0 < resistance < np.inf and 0.0 < capacitance < np.inf):
             break
+        total_capacitance += capacitance
+        if not np.isfinite(total_capacitance):
+            break
+        res.append(resistance)
+        cap.append(capacitance)
+        if i + 1 < order:
+            root_cap = (1.0 / root_res) / edges[2 * i + 1]
 
-        cap.append(cap_next)
-        res.append(res_next)
-
-        cap_sum += cap_next
-
-        cap_prev = cap_next
-        res_prev = res_next
-
+    if len(res) < distinct_poles:
+        # Include accumulated rotation and reconstruction roundoff in the
+        # DC check, which also covers summation of the ladder resistances.
+        dc = np.sum(resistances)
+        dc_rtol = 8 * len(tau) * np.finfo(np.float64).eps
+        if not np.isfinite(dc) or abs(sum(res) - dc) > dc_rtol * dc:
+            raise FloatingPointError("Lanczos ladder lost representable DC resistance")
     return res, cap

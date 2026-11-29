@@ -3,11 +3,10 @@
 Lanczos Method
 ===============================
 
-The Foster-to-Cauer Methods of the previous chapters yields exact Cauer
+The Foster-to-Cauer methods of the previous chapters yield exact Cauer
 coefficients but can be slow and prone to round-off once the ladder grows
-long.  The **Lanczos iteration** offers a fast, numerically stable
-alternative that needs only vector operations and produces the Cauer
-elements *on the fly*.
+long. The **Lanczos iteration** builds the equivalent ladder directly
+from the Foster elements.
 
 The Foster ladder that comes straight from the time-constant spectrum is a
 series connection of parallel RC cells whose cell voltages obey a *first-order differential
@@ -126,14 +125,22 @@ Subsequent pairs  (:math:`k \ge 2`)
    C'_k = \frac{r_{k-1}^{2}}{\beta_{k-1}^{2}\,c_{k-1}},\qquad
    R'_k = -\frac{1}{\alpha_k c_k + r_{k-1}}.
 
-Each iteration adds one rung. PyRth stops at the number of distinct Foster
-poles or when the residual norm falls to machine precision relative to
-the current diagonal coefficient. It also stops if the next element is
-nonpositive or once capacitances accumulated after the first rung reach
-:math:`10^4` J/K. A numerical stopping point does not identify a material
-boundary.
+PyRth computes this tridiagonal reduction in square-root form. In
+capacitance-normalized coordinates the Foster rate matrix is
+:math:`D D^\top`, where :math:`D_{ii}=1/\sqrt{R_i C_i}` and the source
+entries are :math:`1/\sqrt{C_i}`. PyRth adds distinct poles from slowest
+to fastest, using plane rotations to keep the source aligned with the
+first node and reduce :math:`D` to a bidiagonal matrix. Its diagonal entries are
+:math:`1/\sqrt{C'_i R'_i}` and its subdiagonal entries are
+:math:`1/\sqrt{R'_i C'_{i+1}}`. These give the same Cauer coefficients
+without subtracting nearly equal conductances. For :math:`N` distinct
+poles the reduction takes :math:`O(N^2)` work and :math:`O(N)` storage.
 
-**Why Use Lanczos?**
-
-The recurrence costs :math:`O(N)` per rung for :math:`N` branches and
-:math:`O(Nm)` for :math:`m` rungs. PyRth returns the ladder after the loop.
+The ladder has one rung per distinct Foster time constant in exact
+arithmetic. A large capacitance alone is no reason to stop: its rung can
+still carry substantial resistance. If a coupling rounds to zero or a
+component or cumulative capacitance exceeds floating-point range, PyRth
+may return a shorter ladder when its DC resistance matches the Foster
+total within a tolerance for accumulated roundoff.
+If the shortened ladder loses resolvable resistance, the conversion raises
+a numerical error.

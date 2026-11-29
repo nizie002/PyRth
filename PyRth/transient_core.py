@@ -734,14 +734,7 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def lanczos(self):
-        """Apply the Lanczos iteration to stream Cauer elements on the fly.
-
-        Works directly on the diagonal Foster matrices through
-        ``eng.lanczos_inner`` which orthogonalises with respect to the thermal
-        capacitance metric.  The method is fast, numerically stable, and emits
-        partial ladders early—ideal when only the front layers of the structure
-        function are needed.
-        """
+        """Convert the Foster network with Lanczos and optionally group adjacent rungs."""
 
         res, cap = eng.lanczos_inner(self.therm_capa_fost, self.therm_resist_fost)
 

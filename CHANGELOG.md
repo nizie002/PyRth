@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve Lanczos impedance for widely separated time constants and remove the fixed capacitance cutoff.
 - Compare bootstrap spectra using the pointwise median of the cumulative resistance across runs.
 - Refresh the RC-line solver cache when the log-time grid changes.
 - Include both FFT cutoff bins and preserve DC for single-bin windows.
