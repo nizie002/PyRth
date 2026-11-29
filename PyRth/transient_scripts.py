@@ -1034,7 +1034,7 @@ class Evaluation:
             logger.info("Comparing bootstrap results to theoretical impedance")
             self.parameters["bootstrap_mode"] = "from_theo"
             time_name = "boot_deriv_time"
-            time_const_name = "boot_time_spec_av"
+            time_const_name = "boot_sum_time_spec_av"
             int_cau_res_name = "boot_struc_res_fine"
             int_cau_cap_name = "boot_struc_cap_av"
 
@@ -1055,6 +1055,7 @@ class Evaluation:
                 module_1.theo_time_const,
                 getattr(module_2, time_name),
                 getattr(module_2, time_const_name),
+                sum_given=bootstraping,
             )
             norm_structure = optu.norm_structure(
                 module_1.theo_int_cau_res,

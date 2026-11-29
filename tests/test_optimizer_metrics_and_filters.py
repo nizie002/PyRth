@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from PyRth.transient_core import StructureFunction
-from PyRth.transient_filter_functions import fermi_filter, gauss_filter
+from PyRth.transient_filter_functions import fermi_filter, gauss_filter, give_current_filter
+from PyRth.transient_optimizer import TransientOptimizer
 from PyRth.utils.optimizer_utils import l2_norm_time_const, norm_structure
 
 
@@ -30,20 +31,73 @@ def test_time_constant_metric_sum_given_and_disjoint_domains():
         l2_norm_time_const(x, [1, 2, 3], np.array([4.0, 5.0]), [1, 2])
 
 
-def test_structure_metric_is_shared_domain_and_symmetric():
-    x1 = np.array([0.0, 1.0, 3.0])
-    y1 = np.array([0.0, 2.0, 6.0])
-    x2 = np.array([0.0, 2.0, 4.0])
-    y2 = np.array([0.0, 4.0, 8.0])
-    assert norm_structure(x1, y1, x2, y2) == pytest.approx(0.0)
-    # The shared interval has length three. Apply a constant log-capacitance offset.
-    y1 = np.full_like(x1, 0.5e6)
-    y2 = np.full_like(x2, 2e6)
-    expected = 3 * np.log(2)  # both curves use the same 1e6 J/K ceiling
-    assert norm_structure(x1, y1, x2, y2) == pytest.approx(expected)
-    assert norm_structure(x2, y2, x1, y1) == pytest.approx(expected)
-    with pytest.raises(ValueError, match="do not overlap"):
-        norm_structure(np.array([0.0, 1.0]), [0.0, 1.0], np.array([2.0, 3.0]), [1.0, 2.0])
+def test_structure_metric_includes_recovered_tail():
+    # On [3, 4] alone the two capacitances differ: 2R - 3 versus R.
+    expected = 2.5 * np.log(5) + 1.5 * np.log(3) - 4 * np.log(4)
+    reference = ([1, 2, 3], [1, 2, 3])
+    recovered = ([1, 2, 3, 4], [1, 2, 3, 5])
+    assert norm_structure(*reference, *recovered) == pytest.approx(expected)
+    assert norm_structure(*recovered, *reference) == pytest.approx(0)
+
+
+def test_structure_metric_extends_to_theoretical_start_and_stops_at_cap():
+    # C_ref = 1e5 R and C_rec = 2e5 R. The recovered curve crosses
+    # 1e6 J/K at R=5 between two samples, so integrate ln(2) from 1 to 5.
+    score = norm_structure([1, 3], [1e5, 3e5], [2, 4, 8], [4e5, 8e5, 16e5])
+    assert score == pytest.approx(4 * np.log(2))
+
+
+def test_structure_metric_caps_theoretical_continuation():
+    # The theoretical continuation reaches 1e6 at R=2. Beyond that
+    # the log deviation is ln(4/R) until the recovered curve ends at R=4.
+    expected = 2.0  # 2 ln(2) + integral from 2 to 4 of ln(4/R)
+    assert norm_structure([0, 1], [0, 5e5], [0, 4], [0, 1e6]) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "window, half_radius_gain",
+    [
+        ("rectangular", 1),
+        ("hann", 0.5),
+        ("gauss", np.exp(-0.5 * (0.5 / 0.4) ** 2)),
+        # At half radius, the four-term series reduces to a_0 - a_2.
+        ("nuttall", 0.355768 - 0.144232),
+        ("blackman_nuttall", 0.3635819 - 0.1365995),
+        ("blackman_harris", 0.35875 - 0.14128),
+    ],
+)
+def test_finite_fft_windows_have_symmetric_gain_and_preserve_dc(window, half_radius_gain):
+    for size in (5, 6):
+        freq = np.fft.fftfreq(size, d=1 / size)
+        for cutoff in (0.5, 2, 3):
+            gain = give_current_filter(window, freq, cutoff, 0.4)
+            assert gain[0] == pytest.approx(1)
+            np.testing.assert_allclose(gain[1:], gain[:0:-1], atol=1e-14)
+            np.testing.assert_array_equal(gain[np.abs(freq) > cutoff], 0)
+            if cutoff == 2:
+                assert gain[1] == pytest.approx(half_radius_gain)
+            if window == "rectangular":
+                np.testing.assert_array_equal(gain, np.abs(freq) <= cutoff)
+
+
+def test_forward_spectrum_rebuilds_contour_after_grid_changes():
+    solver = TransientOptimizer()
+    grid = np.array([-2.0, -1.0, 0.0])
+
+    def check_spectrum(axis, angle):
+        # A single shorted uniform line of unit R and C.
+        s = -np.exp(1j * angle - axis)
+        impedance = np.tanh(np.sqrt(s)) / np.sqrt(s)
+        expected = impedance.imag * (axis[1] - axis[0]) / np.pi
+        actual = solver.struc_to_time_const(axis, angle, [1.0], [1.0])
+        np.testing.assert_allclose(actual, expected)
+
+    check_spectrum(grid, 0.01)
+    grid += 1  # Same array, modified in place.
+    check_spectrum(grid, 0.01)
+    longer = np.linspace(-1.0, 1.0, 5)
+    check_spectrum(longer, 0.01)
+    check_spectrum(longer, 0.02)
 
 
 def test_foster_refinement_preserves_domain_and_mass():

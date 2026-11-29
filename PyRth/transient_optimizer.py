@@ -35,6 +35,7 @@ class TransientOptimizer:
         self.parameters = parameters or {}
         self.complex_time = None
         self.delta_in_global_complex_time = None
+        self._cached_log_time = None
         self.eval_count = 0
         self.results_obj = []
         self.results_res = []
@@ -63,18 +64,17 @@ class TransientOptimizer:
         rotation ``delta``, and arrays of total section resistances/capacitances ordered
         from the heat source.  It evaluates the impedance along the contour and
         returns the resistance per logarithmic time-constant bin."""
-        if self.complex_time is None:
+        if (
+            delta != self.delta_in_global_complex_time
+            or not np.array_equal(theo_log_time, self._cached_log_time)
+        ):
+            if self._cached_log_time is not None:
+                self.give_rung_imp.cache_clear()
+            self._cached_log_time = np.array(theo_log_time, copy=True)
             self.complex_time = -complex(math.cos(delta), math.sin(delta)) * np.exp(
-                -theo_log_time
+                -self._cached_log_time
             )
             self.delta_in_global_complex_time = delta
-        else:
-            if self.delta_in_global_complex_time != delta:
-                self.complex_time = -complex(math.cos(delta), math.sin(delta)) * np.exp(
-                    -theo_log_time
-                )
-                self.delta_in_global_complex_time = delta
-                self.give_rung_imp.cache_clear()
 
         n = len(capacitances)
         last_z = 0.0
@@ -276,11 +276,6 @@ class TransientOptimizer:
         ``theo_log_time``, the routine configures bounds, runs Powell or COBYLA
         against :meth:`to_minimize_imp`, logs intermediate results, and returns
         the best ladder alongside the SciPy metadata."""
-        # Set the complex_time based on theo_delta and theo_log_time
-        self.complex_time = -complex(
-            math.cos(theo_delta), math.sin(theo_delta)
-        ) * np.exp(-theo_log_time)
-        self.delta_in_global_complex_time = theo_delta
         N = len(res_init)
         cap_init_log = np.log(cap_init)
         cap_min = np.amin(cap_init_log)

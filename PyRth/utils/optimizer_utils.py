@@ -65,21 +65,41 @@ def l2_norm_time_const(theo_x, theo_y, compare_x, compare_y, sum_given=False):
 
 
 def norm_structure(theo_x, theo_y, compare_x, compare_y):
-    """Integrate absolute log differences over the shared resistance range."""
+    """Integrate absolute log-capacitance error from theoretical start to recovered end."""
+    theo_x, theo_y = np.asarray(theo_x), np.asarray(theo_y)
+    compare_x, compare_y = np.asarray(compare_x), np.asarray(compare_y)
+    cap_limit = 1e6
+    min_res = theo_x[np.argmin(theo_y)]
 
-    theo_x = np.asarray(theo_x)
-    theo_y = np.asarray(theo_y)
-    compare_x = np.asarray(compare_x)
-    compare_y = np.asarray(compare_y)
-    min_res = max(theo_x[0], compare_x[0])
-    max_res = min(theo_x[-1], compare_x[-1])
-    if max_res <= min_res:
-        raise ValueError("structure-function resistance domains do not overlap")
-    compare_y_capped = np.clip(compare_y, 1e-300, 1e6)
-    theo_y_capped = np.clip(theo_y, 1e-300, 1e6)
-    res_fine = np.linspace(min_res, max_res, 1_000_000)
-    theo_y_fine = np.interp(res_fine, theo_x, theo_y_capped)
-    compare_y_fine = np.interp(res_fine, compare_x, compare_y_capped)
-    theo_y_fine = np.log(theo_y_fine)
-    compare_y_fine = np.log(compare_y_fine)
-    return np.trapezoid(np.abs(compare_y_fine - theo_y_fine), x=res_fine)
+    # A cumulative structure begins at (0, 0), even if its first sample is later.
+    if compare_x[0] > 0:
+        compare_x, compare_y = np.r_[0, compare_x], np.r_[0, compare_y]
+    if theo_x[0] > 0:
+        theo_x, theo_y = np.r_[0, theo_x], np.r_[0, theo_y]
+
+    peak = np.argmax(np.minimum(compare_y, cap_limit))
+    max_res = compare_x[peak]
+    if peak > 0 and compare_y[peak] > cap_limit:
+        crossing = slice(peak - 1, peak + 1)
+        max_res = np.interp(cap_limit, compare_y[crossing], compare_x[crossing])
+    if max_res < min_res:
+        raise ValueError("recovered structure ends before the theoretical lower bound")
+    if max_res == min_res:
+        return 0.0
+
+    # Midpoints keep the logarithm well defined at the cumulative origin.
+    edges = np.linspace(min_res, max_res, 1_000_001)
+    resistance = (edges[:-1] + edges[1:]) / 2
+    recovered = np.interp(resistance, compare_x, compare_y)
+    theoretical = np.interp(resistance, theo_x, theo_y)
+    if max_res > theo_x[-1]:
+        previous = np.searchsorted(theo_x, theo_x[-1]) - 1
+        if previous >= 0:
+            slope = (theo_y[-1] - theo_y[previous]) / (theo_x[-1] - theo_x[previous])
+            beyond = resistance > theo_x[-1]
+            theoretical[beyond] += slope * (resistance[beyond] - theo_x[-1])
+
+    log_error = np.log(np.clip(recovered, 1e-300, cap_limit)) - np.log(
+        np.clip(theoretical, 1e-300, cap_limit)
+    )
+    return (max_res - min_res) * np.mean(np.abs(log_error))

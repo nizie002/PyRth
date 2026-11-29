@@ -37,160 +37,58 @@ def fermi_filter(vrange, bandw, sigm):
     return expit((bandw - np.abs(vrange)) / sigm)
 
 
+def _window_coordinates(frequency, cutoff):
+    """Return in-band bins and their distances from DC in units of window radius."""
+    magnitude = np.abs(frequency)
+    in_band = magnitude <= abs(cutoff)
+    distance = magnitude[in_band]
+    radius = distance.max(initial=0)
+    if radius > 0:
+        distance = distance / radius
+    return in_band, distance
+
+
+def _cosine_filter(frequency, cutoff, coefficients):
+    in_band, distance = _window_coordinates(frequency, cutoff)
+    # The cosine series is centered at DC, where every harmonic is one.
+    gain = np.zeros(np.shape(frequency))
+    gain[in_band] = sum(
+        weight * np.cos(harmonic * np.pi * distance)
+        for harmonic, weight in enumerate(coefficients)
+    )
+    return gain
+
+
 def nuttall_filter(vrange, ipt_freq):
     """Build a Nuttall window filter curve within the input frequency bounds."""
-
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-    a_0 = 0.355768
-    a_1 = 0.487396
-    a_2 = 0.144232
-    a_3 = 0.012604
-
-    filter_curve = (
-        a_0
-        - a_1 * np.cos(2 * np.pi * index / n_minus_one)
-        + a_2 * np.cos(4 * np.pi * index / n_minus_one)
-        - a_3 * np.cos(6 * np.pi * index / n_minus_one)
-    )
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    return _cosine_filter(vrange, ipt_freq, (0.355768, 0.487396, 0.144232, 0.012604))
 
 
 def blackman_nuttall_filter(vrange, ipt_freq):
     """Build a Blackman-Nuttall window filter curve within the input frequency bounds."""
-
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-    a_0 = 0.3635819
-    a_1 = 0.4891775
-    a_2 = 0.1365995
-    a_3 = 0.0106411
-
-    filter_curve = (
-        a_0
-        - a_1 * np.cos(2 * np.pi * index / n_minus_one)
-        + a_2 * np.cos(4 * np.pi * index / n_minus_one)
-        - a_3 * np.cos(6 * np.pi * index / n_minus_one)
-    )
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    return _cosine_filter(vrange, ipt_freq, (0.3635819, 0.4891775, 0.1365995, 0.0106411))
 
 
 def blackman_harris_filter(vrange, ipt_freq):
     """Build a Blackman-Harris window filter curve within the input frequency bounds."""
-
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-    a_0 = 0.35875
-    a_1 = 0.48829
-    a_2 = 0.14128
-    a_3 = 0.01168
-
-    filter_curve = (
-        a_0
-        - a_1 * np.cos(2 * np.pi * index / n_minus_one)
-        + a_2 * np.cos(4 * np.pi * index / n_minus_one)
-        - a_3 * np.cos(6 * np.pi * index / n_minus_one)
-    )
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    return _cosine_filter(vrange, ipt_freq, (0.35875, 0.48829, 0.14128, 0.01168))
 
 
 def hann_filter(vrange, ipt_freq):
     """Build a Hann window filter curve within the input frequency bounds."""
-
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-
-    filter_curve = np.sin(np.pi * index / n_minus_one) * np.sin(
-        np.pi * index / n_minus_one
-    )
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    return _cosine_filter(vrange, ipt_freq, (0.5, 0.5))
 
 
 def rectangular_filter(vrange, ipt_freq):
     """Build a rectangular window filter curve within the input frequency bounds."""
-
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-
-    filter_curve = np.ones(len(index))
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    return (np.abs(vrange) <= abs(ipt_freq)).astype(float)
 
 
 def gauss_filter(vrange, ipt_freq, sigm):
     """Build a Gaussian window filter curve within the input frequency bounds."""
-
     if not np.isfinite(sigm) or sigm <= 0:
         raise ValueError("Gaussian filter scale must be finite and positive")
-    maxfreq = np.abs(ipt_freq)
-
-    idx_l = np.searchsorted(vrange, -maxfreq)
-    idx_u = np.searchsorted(vrange, maxfreq)
-    idx_max = vrange.size
-
-    n_minus_one = idx_u - idx_l - 1
-
-    index = np.arange(0, n_minus_one + 1)
-
-    filter_curve = np.exp(
-        -0.5 * ((index - (n_minus_one / 2)) / (sigm * n_minus_one / 2)) ** 2
-    )
-
-    filter_curve = np.append(np.zeros(idx_l), filter_curve)
-    filter_curve = np.append(filter_curve, np.zeros(idx_max - idx_u))
-
-    return filter_curve
+    in_band, distance = _window_coordinates(vrange, ipt_freq)
+    gain = np.zeros(np.shape(vrange))
+    gain[in_band] = np.exp(-0.5 * (distance / sigm) ** 2)
+    return gain

@@ -110,9 +110,13 @@ PyRth uses three metrics when comparing optimisation runs to classical
 deconvolution results or to synthetic reference data:
 
 * :math:`m_R` – L2 integral norm of the difference between cumulative
-	time-constant spectra.
+	time-constant spectra. For bootstrap comparisons, PyRth accumulates each
+	run first and compares the pointwise median with the cumulative reference.
 * :math:`m_S` – integral of the absolute logarithmic deviation between
-	cumulative structure functions over a shared resistance range.
+  cumulative structure functions, from the resistance at the theoretical minimum
+  capacitance to that at the recovered maximum, truncating at :math:`10^6` J/K.
+  PyRth interpolates capacitance linearly, using the cumulative origin at the
+  low end and extending the final theoretical segment if needed.
 * :math:`\Delta R_\Sigma` – absolute difference in total cumulative
 	thermal resistance.
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Compare bootstrap spectra using the pointwise median of the cumulative resistance across runs.
+- Refresh the RC-line solver cache when the log-time grid changes.
+- Include both FFT cutoff bins and preserve DC for single-bin windows.
+- Use the published theoretical and recovered resistance bounds for the structure-function score.
+
 ## [1.3.0] - 2025-12-22
 
 ### Added
