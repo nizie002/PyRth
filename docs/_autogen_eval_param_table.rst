@@ -49,14 +49,14 @@ Standard Evaluation Parameters
 ``lasso_precompute`` (default: True)
     bool: Whether to precompute the Gram matrix for Lasso deconvolution.
 
-``struc_method`` (default: "sobhy")
-    str: Method for structure function calculation. Options: "sobhy", "lanczos", "boor_golub", "khatwani", "polylong".
+``struc_method`` (default: "lanczos")
+    str: Foster-to-Cauer conversion method. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".
 
 ``timespec_interpolate_factor`` (default: 1.0)
     float: Interpolation factor for the time constant spectrum before Foster conversion.
 
-``blockwise_sum_width`` (default: 20)
-    int: Number of RC rungs to combine for smoothing (used by Lanczos).
+``blockwise_sum_width`` (default: 1)
+    int: Number of adjacent Cauer rungs to combine with Lanczos. A width of 1 keeps the ungrouped ladder.
 
 ``theo_inverse_specs`` (default: None)
     dict | None: Dictionary of theoretical inverse specifications.

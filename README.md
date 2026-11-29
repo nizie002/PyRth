@@ -70,11 +70,11 @@ PyRth is built upon the comprehensive research conducted during my PhD, ensuring
 ## Foster-to-Cauer Transformation Reference
 
 PyRth serves as an open-source reference implementation of the Foster-to-Cauer
-transformation used in thermal transient analysis. They aim
-for the same result but trade off speed and numerical behavior.
+transformation used in thermal transient analysis. The solvers trade
+off runtime and numerical precision.
 
-- `sobhy`: Fast, general-purpose method and the default choice.
-- `lanczos`: Fastest, approximate method, trades accuracy for speed.
+- `lanczos` is the default. The square-root conversion uses float64 and returns an ungrouped ladder by default.
+- `sobhy` is a general-purpose MPFR conversion that uses a J-fraction.
 - `polylong`: Classic polynomial long-division; straightforward but can become heavy for very long ladders.
 - `khatwani`: Series-expansion based route; very sensitive to numeric precision on large models.
 - `boor_golub`: Alternative route that works directly from the Foster ladder; very sensitive to numeric precision on large models.
@@ -115,11 +115,11 @@ Below is a basic example to get you started with PyRth. The repository includes 
 params = {
                 "data": data, # insert numpy array with test data here
                 "output_dir": "tests/output/basic_test",
-                "label": "MOSFET_tim_basic_sobhy",
+                "label": "MOSFET_tim_basic_lanczos",
                 "input_mode": "volt",
                 "deconv_mode": "bayesian",
                 "bay_steps": 1000,
-                "struc_method": "sobhy",
+                "struc_method": "lanczos",
                 "lower_fit_limit": 5e-4,
                 "upper_fit_limit": 1e-3,
                 "calib": calib # insert numpy array with calibration data here
@@ -172,7 +172,9 @@ PyRth offers flexible configuration through various parameters, e.g.:
 
 - `log_time_size`: Number of points in impedance curve (default: 250)
 - `deconv_mode`: Deconvolution method (`"bayesian"`, `"fourier"`, `"lasso"`, or `"adaptive"`; default: `"bayesian"`)
-- `struc_method`: Method for structure function calculation (options: "sobhy", "lanczos", "boor_golub", "khatwani", "polylong")
+- `struc_method` selects the Foster-to-Cauer solver (`"lanczos"`, `"sobhy"`,
+  `"boor_golub"`, `"khatwani"`, or `"polylong"`). The default is `"lanczos"`.
+- `blockwise_sum_width` sets how many adjacent Lanczos rungs to combine. The default is `1`.
 
 **Input/Output Parameters:**
 

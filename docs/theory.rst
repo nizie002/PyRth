@@ -24,5 +24,6 @@ This section provides detailed explanations of the mathematical theory and algor
    theory/algorithms/sobhy_method
    theory/algorithms/de_boor_golub
    theory/algorithms/lanczos
+   theory/algorithms/foster_to_cauer_benchmark
       
    theory/optimization_techniques

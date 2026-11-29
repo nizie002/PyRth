@@ -99,16 +99,16 @@ class EvalDefaults:
         doc="bool: Whether to precompute the Gram matrix for Lasso deconvolution.",
     )
     struc_method: str = doc_field(
-        default="sobhy",
-        doc='str: Method for structure function calculation. Options: "sobhy", "lanczos", "boor_golub", "khatwani", "polylong".',
+        default="lanczos",
+        doc='str: Foster-to-Cauer conversion method. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".',
     )
     timespec_interpolate_factor: float = doc_field(
         default=1.0,
         doc="float: Interpolation factor for the time constant spectrum before Foster conversion.",
     )
     blockwise_sum_width: int = doc_field(
-        default=20,
-        doc="int: Number of RC rungs to combine for smoothing (used by Lanczos).",
+        default=1,
+        doc="int: Number of adjacent Cauer rungs to combine with Lanczos. A width of 1 keeps the ungrouped ladder.",
     )
     theo_inverse_specs: Optional[Dict[str, Any]] = doc_field(
         default=None,

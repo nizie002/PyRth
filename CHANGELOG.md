@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Document measured Foster-to-Cauer runtime, accuracy, and precision, with differential structure-function plots.
+
+### Changed
+
+- Default to Lanczos Foster-to-Cauer conversion with ungrouped rungs.
+
 ### Fixed
 
 - Preserve Lanczos impedance for widely separated time constants and remove the fixed capacitance cutoff.

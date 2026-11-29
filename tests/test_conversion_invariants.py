@@ -38,6 +38,29 @@ def test_boor_golub_evaluation_uses_foster_elements_directly(monkeypatch):
     np.testing.assert_allclose(module.int_cau_res[-1], module.therm_resist_fost.sum())
 
 
+def test_default_evaluation_preserves_foster_impedance_without_grouping():
+    time = np.geomspace(1e-5, 1, 200)
+    impedance = -np.expm1(-time / 0.01) - 2 * np.expm1(-time / 0.1)
+    module = Evaluation().standard_module({
+        "data": np.column_stack((time, impedance)),
+        "log_time_size": 40,
+        "bay_steps": 30,
+    })
+
+    foster_r = module.therm_resist_fost
+    tau = foster_r * module.therm_capa_fost
+    assert module.struc_method == "lanczos"
+    assert len(module.cau_res) == len(module.cau_cap) == len(tau) > 20
+
+    s = 1j * np.r_[0, 1 / tau]
+    foster_z = (foster_r / (1 + s[:, None] * tau)).sum(axis=1)
+    cauer_z = np.zeros_like(s)
+    for r, c in zip(module.cau_res[::-1], module.cau_cap[::-1]):
+        series = r + cauer_z
+        cauer_z = series / (1 + (s * series) * c)
+    np.testing.assert_allclose(cauer_z, foster_z, rtol=1e-12, atol=0)
+
+
 def test_lanczos_stops_at_finite_foster_order():
     resist, capa = transient_engine.lanczos_inner(
         np.array([1.0, 1.0]), np.array([2.0, 3.0])

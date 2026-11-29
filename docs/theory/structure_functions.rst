@@ -198,3 +198,7 @@ part of the structure-function pipeline in
 ``PyRth/transient_core.py`` and ``PyRth/transient_engine.py``. This makes
 PyRth a practical source for validating Foster-to-Cauer conversions and
 their downstream structure functions in research or tooling workflows.
+
+See the :ref:`foster_to_cauer_benchmark` for measured runtimes, MPFR
+precision settings, and differential structure functions for the
+MOSFET and LED fixtures.
