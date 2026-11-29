@@ -38,7 +38,7 @@ def test_boor_golub_evaluation_uses_foster_elements_directly(monkeypatch):
     np.testing.assert_allclose(module.int_cau_res[-1], module.therm_resist_fost.sum())
 
 
-def test_default_evaluation_preserves_foster_impedance_without_grouping():
+def test_default_evaluation_preserves_foster_impedance():
     time = np.geomspace(1e-5, 1, 200)
     impedance = -np.expm1(-time / 0.01) - 2 * np.expm1(-time / 0.1)
     module = Evaluation().standard_module({
@@ -104,7 +104,7 @@ def test_converter_matches_foster_impedance_at_frequencies(
     s = 1j * np.r_[0, 0.1, 1, 10, 1 / (foster_r * foster_c)]
     foster_z = sum(r / (1 + s * r * c) for r, c in zip(foster_r, foster_c))
 
-    module = StructureFunction({"struc_method": method, "blockwise_sum_width": 1})
+    module = StructureFunction({"struc_method": method})
     module.therm_resist_fost = foster_r
     module.therm_capa_fost = foster_c
     if method != "lanczos":
@@ -165,7 +165,7 @@ def test_lanczos_preserves_impedance_on_long_log_uniform_grids(decades):
     # exceed float64 range even though the Foster impedance is well resolved.
     foster_r = np.geomspace(0.02, 20, 8192)
     tau = np.geomspace(10.0 ** (-decades / 2), 10.0 ** (decades / 2), len(foster_r))
-    module = StructureFunction({"struc_method": "lanczos", "blockwise_sum_width": 1})
+    module = StructureFunction({"struc_method": "lanczos"})
     module.therm_resist_fost = foster_r
     module.therm_capa_fost = tau / foster_r
     module.lanczos()

@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Default to Lanczos Foster-to-Cauer conversion with ungrouped rungs.
+- Default to Lanczos Foster-to-Cauer conversion.
 
 ### Fixed
 
@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refresh the RC-line solver cache when the log-time grid changes.
 - Include both FFT cutoff bins and preserve DC for single-bin windows.
 - Use the published theoretical and recovered resistance bounds for the structure-function score.
+
+### Removed
+
+- Remove Lanczos rung grouping.
 
 ## [1.3.0] - 2025-12-22
 

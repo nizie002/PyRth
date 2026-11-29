@@ -73,7 +73,7 @@ PyRth serves as an open-source reference implementation of the Foster-to-Cauer
 transformation used in thermal transient analysis. The solvers trade
 off runtime and numerical precision.
 
-- `lanczos` is the default. The square-root conversion uses float64 and returns an ungrouped ladder by default.
+- `lanczos` is the default. The square-root conversion uses float64.
 - `sobhy` is a general-purpose MPFR conversion that uses a J-fraction.
 - `polylong`: Classic polynomial long-division; straightforward but can become heavy for very long ladders.
 - `khatwani`: Series-expansion based route; very sensitive to numeric precision on large models.
@@ -174,7 +174,6 @@ PyRth offers flexible configuration through various parameters, e.g.:
 - `deconv_mode`: Deconvolution method (`"bayesian"`, `"fourier"`, `"lasso"`, or `"adaptive"`; default: `"bayesian"`)
 - `struc_method` selects the Foster-to-Cauer solver (`"lanczos"`, `"sobhy"`,
   `"boor_golub"`, `"khatwani"`, or `"polylong"`). The default is `"lanczos"`.
-- `blockwise_sum_width` sets how many adjacent Lanczos rungs to combine. The default is `1`.
 
 **Input/Output Parameters:**
 

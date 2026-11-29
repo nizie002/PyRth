@@ -106,10 +106,6 @@ class EvalDefaults:
         default=1.0,
         doc="float: Interpolation factor for the time constant spectrum before Foster conversion.",
     )
-    blockwise_sum_width: int = doc_field(
-        default=1,
-        doc="int: Number of adjacent Cauer rungs to combine with Lanczos. A width of 1 keeps the ungrouped ladder.",
-    )
     theo_inverse_specs: Optional[Dict[str, Any]] = doc_field(
         default=None,
         doc="dict | None: Dictionary of theoretical inverse specifications.",

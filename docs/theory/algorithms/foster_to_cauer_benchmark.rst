@@ -92,10 +92,7 @@ order and conditioning of the Foster ladder.
    "Khatwani",2048,4096,8192,8192,16384,--,--
    "Boor-Golub",1024,2048,2048,4096,4096,--,--
 
-PyRth defaults to ``struc_method="lanczos"`` and
-``blockwise_sum_width=1``. Lanczos uses float64 and the width of one
-keeps the returned ladder ungrouped. A larger width combines adjacent
-rungs for smoothing and can change the frequency-dependent impedance.
+PyRth defaults to ``struc_method="lanczos"``, which uses float64.
 MPFR methods remain available through ``struc_method``. The ``precision``
 parameter defaults to 250 bits for those methods. Use the table to
 choose an initial precision for similar inputs and check the converted
@@ -119,7 +116,7 @@ applying the plot's vertical limits.
 
 The counts at 250 bins apply to all five solvers. The other rows
 describe Lanczos. On the shared 250-bin grids the five
-ungrouped differential curves agree with Lanczos within
+differential curves agree with Lanczos within
 :math:`3.7\times10^{-13}` relative over the displayed range. The right
 panels show how grid resolution affects the differential curves
 computed by Lanczos.

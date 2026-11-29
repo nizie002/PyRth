@@ -734,21 +734,12 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def lanczos(self):
-        """Convert the Foster network with Lanczos and optionally group adjacent rungs."""
+        """Convert the Foster network to a Cauer ladder with Lanczos."""
 
         res, cap = eng.lanczos_inner(self.therm_capa_fost, self.therm_resist_fost)
 
         self.cau_res = np.array(res)
         self.cau_cap = np.array(cap)
-
-        if self.blockwise_sum_width > 1:
-
-            # Start each fixed-width block; reduceat naturally extends the
-            # final block to the end of the array.
-            indices = np.arange(0, len(self.cau_res), self.blockwise_sum_width)
-
-            self.cau_res = np.add.reduceat(self.cau_res, indices)
-            self.cau_cap = np.add.reduceat(self.cau_cap, indices)
 
         self._finalize_cauer()
 
