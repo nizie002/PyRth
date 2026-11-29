@@ -65,10 +65,20 @@ def test_lanczos_uses_distinct_foster_rates_as_order():
     ("boor_golub", StructureFunction.boor_golub),
     ("lanczos", StructureFunction.lanczos),
 ])
-def test_converter_matches_foster_impedance_at_frequencies(method, convert):
-    foster_r = np.array([1.0, 2.0, 3.0])
-    foster_c = np.array([1.0, 2.0, 4.0])
-    s = np.array([0j, 0.1j, 1j, 10j])
+@pytest.mark.parametrize(("resistances", "capacitances", "order"), [
+    pytest.param([1, 2, 3], [1, 2, 4], 3, id="distinct"),
+    pytest.param([1, 3, 2], [1, 4, 0.5], 2, id="repeated"),
+    pytest.param([1, 2, 3], [1, 0.50000001, 4], 3, id="close-but-distinct"),
+    pytest.param([1, 2], [1, 0.5], 1, id="single-distinct-pole"),
+    pytest.param([1, 2, 3, 4], [1e-6, 0.01, 10, 1000], 4, id="widely-spaced"),
+])
+def test_converter_matches_foster_impedance_at_frequencies(
+    method, convert, resistances, capacitances, order
+):
+    foster_r = np.array(resistances, dtype=float)
+    foster_c = np.array(capacitances, dtype=float)
+    # Probe each pole as well as DC, which must equal the sum of the Foster R's.
+    s = 1j * np.r_[0, 0.1, 1, 10, 1 / (foster_r * foster_c)]
     foster_z = sum(r / (1 + s * r * c) for r, c in zip(foster_r, foster_c))
 
     module = StructureFunction({"struc_method": method, "blockwise_sum_width": 1})
@@ -78,7 +88,9 @@ def test_converter_matches_foster_impedance_at_frequencies(method, convert):
         module.mpfr_foster_impedance()
     convert(module)
 
-    assert len(module.cau_res) == len(module.cau_cap) == len(foster_r)
+    assert len(module.cau_res) == len(module.cau_cap) == order
+    assert np.all(module.cau_res > 0)
+    assert np.all(module.cau_cap > 0)
     # Work from the shorted end toward the port. Each C shunts the remaining R + Z.
     cauer_z = np.zeros_like(s)
     for r, c in zip(module.cau_res[::-1], module.cau_cap[::-1]):

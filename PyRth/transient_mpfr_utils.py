@@ -18,6 +18,15 @@ import numpy as np
 gp = cast(Any, gp)
 
 
+def _resistance_by_time_constant(resistances, capacitances):
+    """Sum Foster numerators that have the same denominator 1 + s*tau."""
+    merged = {}
+    for resist, capa in zip(resistances, capacitances):
+        tau = resist * capa
+        merged[tau] = merged.get(tau, mpfr(0)) + resist
+    return merged
+
+
 def make_z_s(r_fos, c_fos):
     """Assemble the Foster ladder into a rational Z(s) with MPFR precision.
 
@@ -27,19 +36,9 @@ def make_z_s(r_fos, c_fos):
     Foster→Cauer conversions.
     """
 
-    denom_list = []
-    num_list = []
-
-    for r_val, c_val in zip(r_fos, c_fos):
-        sum_num = [r_val]
-        sum_denom = [mpfr("1.0"), r_val * c_val]
-        denom_list.append(sum_denom)
-        num_list.append(sum_num)
-
     chain = [[mpfr("0.0")], [mpfr("1.0")]]
-
-    for num, denom in zip(num_list, denom_list):
-        chain = add_rationals(chain, num, denom)
+    for tau, resistance in _resistance_by_time_constant(r_fos, c_fos).items():
+        chain = add_rationals(chain, [resistance], [mpfr("1.0"), tau])
 
     c0max = len(chain[0])
     c1max = len(chain[1])
@@ -259,19 +258,13 @@ def boor_golub_cauer(mpfr_resist_fost, mpfr_capa_fost):
 
     if len(mpfr_resist_fost) != len(mpfr_capa_fost):
         raise ValueError("Foster resistance and capacitance arrays must have equal length")
+    if any(r <= 0 or c <= 0 for r, c in zip(mpfr_resist_fost, mpfr_capa_fost)):
+        raise ValueError("Foster resistance and capacitance values must be positive")
 
-    # Repeated time constants represent one rational pole.  Coalesce them
-    # before constructing the orthogonal-polynomial measure, preserving the
-    # exact MPFR sum of branch resistances and keeping weights aligned.
-    merged = {}
-    for resist, capa in zip(mpfr_resist_fost, mpfr_capa_fost):
-        if resist <= 0 or capa <= 0:
-            raise ValueError("Foster resistance and capacitance values must be positive")
-        tau = resist * capa
-        merged[tau] = merged.get(tau, mpfr("0.0")) + resist
+    merged = _resistance_by_time_constant(mpfr_resist_fost, mpfr_capa_fost)
     resist_fost = list(merged.values())
     capa_fost = [tau / resist for tau, resist in merged.items()]
-    poles = [mpfr("-1.0") / (resist * capa) for resist, capa in zip(resist_fost, capa_fost)]
+    poles = [mpfr(-1) / tau for tau in merged]
 
     branch_count = len(poles)
     if branch_count == 0:
