@@ -18,8 +18,6 @@ import gc
 import logging
 import os
 
-import matplotlib.pyplot as plt
-
 from .transient_base_exporter import BaseExporter
 from .transient_figures import (
     RawDataFigure,
@@ -220,7 +218,10 @@ class FigureExporter(BaseExporter):
         else:
             logger.info("Saved %d/%d figures", saved, total)
 
-        plt.close("all")
+    def clear_figures(self) -> None:
+        """Release figures and their module references after an export."""
+        self.figures.clear()
+        self.module_fig_ops.clear()
         gc.collect()
 
     def initialize_registered_figures(self, keys, module):

@@ -1,12 +1,16 @@
 """Regression tests for comparison metrics and spectrum conditioning."""
 
+import logging
+
 import numpy as np
 import pytest
+from scipy.integrate import cumulative_trapezoid
 
 from PyRth.transient_core import StructureFunction
 from PyRth.transient_filter_functions import fermi_filter, gauss_filter, give_current_filter
 from PyRth.transient_optimizer import TransientOptimizer
 from PyRth.utils.optimizer_utils import l2_norm_time_const, norm_structure
+from PyRth.utils.transient_utils import time_const_to_imp, weight_z
 
 
 def test_time_constant_metric_uses_bin_masses_and_shared_grid_breakpoints():
@@ -98,6 +102,52 @@ def test_forward_spectrum_rebuilds_contour_after_grid_changes():
     longer = np.linspace(-1.0, 1.0, 5)
     check_spectrum(longer, 0.01)
     check_spectrum(longer, 0.02)
+
+
+@pytest.mark.parametrize("nonfinite", [False, True])
+def test_long_spectrum_reconvolution_matches_direct_convolution(nonfinite):
+    log_time = np.linspace(-12.0, 10.0, 8192)
+    spectrum = np.exp(-log_time**2).astype(np.float32)
+    if nonfinite:
+        spectrum[-1] = np.nan
+
+    step = log_time[1] - log_time[0]
+    kernel = weight_z(np.arange(-7, 7 + step, step))
+    offset = np.argmax(kernel)
+    expected_derivative = np.convolve(spectrum, kernel)[offset:offset + len(log_time)]
+    expected_impedance = cumulative_trapezoid(expected_derivative, log_time, initial=0.0)
+
+    derivative, impedance = time_const_to_imp(log_time, spectrum)
+
+    np.testing.assert_allclose(derivative, expected_derivative, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(impedance, expected_impedance, rtol=1e-12, atol=1e-12)
+
+
+def test_lasso_only_computes_condition_numbers_when_debug_is_enabled(caplog, monkeypatch):
+    time = np.geomspace(1e-5, 1, 200)
+    module = StructureFunction({
+        "data": np.column_stack((time, -np.expm1(-time / 0.1))),
+        "log_time_size": 50,
+        "deconv_mode": "lasso",
+    })
+    module.make_z()
+    calls = []
+    condition_number = np.linalg.cond
+
+    def record_condition_number(matrix):
+        calls.append(matrix.shape)
+        return condition_number(matrix)
+
+    monkeypatch.setattr(np.linalg, "cond", record_condition_number)
+    with caplog.at_level(logging.INFO, logger="PyRthLogger"):
+        module.z_fit_lasso()
+    assert calls == []
+    spectrum = module.time_spec.copy()
+
+    with caplog.at_level(logging.DEBUG, logger="PyRthLogger"):
+        module.z_fit_lasso()
+    assert calls == [(200, 50)] * 2
+    np.testing.assert_array_equal(module.time_spec, spectrum)
 
 
 def test_foster_refinement_preserves_domain_and_mass():

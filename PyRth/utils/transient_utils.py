@@ -12,6 +12,7 @@ import numpy as np
 import numpy.polynomial.polynomial as poly
 import scipy.interpolate as interp
 from scipy.integrate import cumulative_trapezoid
+from scipy.signal import convolve
 import numba
 
 logger = logging.getLogger("PyRthLogger")
@@ -31,21 +32,10 @@ def get_iterator(value):
         )
 
 
+@numba.njit
 def numba_preloader():
-    """JIT-compile a tiny Numba kernel so later imports incur less latency.
-
-    ``numba`` tends to pay the compilation cost on the first decorated call.
-    Running this no-op function at module import primes the cache so that
-    latency-sensitive routines do not surprise CLI users.
-    """
-    # This is a workaround to make numba work faster on the first function call
-    # by preloading the JIT compiler with a dummy function.
-
-    @numba.njit
-    def dummy():
-        pass
-
-    dummy()
+    """Warm up Numba on the first call and reuse the same compiled kernel."""
+    pass
 
 
 def format_time(seconds):
@@ -112,7 +102,14 @@ def time_const_to_imp(log_time, time_const):
     log_time_weight = np.arange(-7, 7 + delta_t, delta_t)
     weight = weight_z(log_time_weight)
 
-    imp_deriv_long = np.convolve(time_const, weight, mode="full")
+    spectrum = np.asarray(time_const)
+    if spectrum.dtype.kind in "fc" and np.isfinite(spectrum).all():
+        # Promote before the FFT so float32 inputs retain the kernel's precision.
+        spectrum = spectrum.astype(np.result_type(spectrum, weight), copy=False)
+        imp_deriv_long = convolve(spectrum, weight, mode="full")
+    else:
+        # Direct convolution preserves the local propagation of non-finite values.
+        imp_deriv_long = np.convolve(spectrum, weight, mode="full")
     start = np.argmax(weight)
     fin = start + log_time.size
     imp_deriv = imp_deriv_long[start:fin]

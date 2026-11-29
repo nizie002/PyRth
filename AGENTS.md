@@ -15,6 +15,7 @@
 - Module `label` drives folder names under `output/` and uniqueness is enforced via `_add_module_to_eval_dict`; keep labels deterministic for test comparisons.
 
 ## Algorithmic Building Blocks
+- When working on PyRth algorithms or `docs/theory/`, check the local [reference index](_references/index.tsv) for relevant papers and consult Nils J. Ziegeler's dissertation, [*Thermal Equivalence Networks for Analysis of Transient Thermography*](_references/2022-ziegeler-dissertation-thermal-equivalence-networks.pdf), for the underlying theory. These references are Git-ignored and may be absent in other checkouts.
 - `transient_engine` owns FFT windows, derivation, spectrum generation, and Bayesian backend; treat it as the single source of numerical truth when adding algorithms.
 - `transient_filter_functions` defines named filters referenced by `filter_name`; add options there plus `validate_and_merge_defaults` doc strings.
 - High-precision conversions reside in `transient_mpfr_utils` (Foster/Lanczos math); reuse helpers instead of rolling new MPFR loops.

@@ -59,3 +59,11 @@ docs/.doctrees/
 docs/_autosummary/
 docs/generated/
 docs/*/_build/
+
+# Local agent skills and work tracking
+/.agents/
+/_issues/
+/_day_Milestones/
+
+# Local research references
+/_references/

@@ -3,7 +3,7 @@
 import numpy as np
 from gmpy2 import mpfr
 
-from PyRth import transient_engine
+from PyRth import Evaluation, transient_engine, transient_mpfr_utils
 from PyRth.transient_mpfr_utils import boor_golub_cauer
 
 
@@ -19,6 +19,22 @@ def test_boor_golub_preserves_dc_resistance_and_single_branch():
     one_res, one_cap = boor_golub_cauer([2], [1])
     np.testing.assert_allclose(one_res, [2])
     np.testing.assert_allclose(one_cap, [1])
+
+
+def test_boor_golub_evaluation_uses_foster_elements_directly(monkeypatch):
+    def unexpected_polynomial_build(*args):
+        raise AssertionError("Boor-Golub does not need impedance polynomials")
+
+    monkeypatch.setattr(transient_mpfr_utils, "make_z_s", unexpected_polynomial_build)
+    time = np.geomspace(1e-5, 1, 200)
+    module = Evaluation().standard_module({
+        "data": np.column_stack((time, -np.expm1(-time / 0.1))),
+        "log_time_size": 70,
+        "bay_steps": 20,
+        "struc_method": "boor_golub",
+    })
+
+    np.testing.assert_allclose(module.int_cau_res[-1], module.therm_resist_fost.sum())
 
 
 def test_lanczos_stops_at_finite_foster_order():

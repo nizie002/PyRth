@@ -8,16 +8,23 @@ from numba import njit
 def polyfit(x, y, weights):
     """Return weighted linear fit coefficients (slope, intercept)."""
 
-    weighted_mean_x = sum([w * x for w, x in zip(weights, x)]) / sum(weights)
-    weighted_mean_y = sum([w * y_i for w, y_i in zip(weights, y)]) / sum(weights)
+    total_weight = 0.0
+    weighted_sum_x = 0.0
+    weighted_sum_y = 0.0
+    for weight, value_x, value_y in zip(weights, x, y):
+        total_weight += weight
+        weighted_sum_x += weight * value_x
+        weighted_sum_y += weight * value_y
 
-    numerator = sum(
-        [
-            w * (x - weighted_mean_x) * (y_i - weighted_mean_y)
-            for w, x, y_i in zip(weights, x, y)
-        ]
-    )
-    denominator = sum([w * (x - weighted_mean_x) ** 2 for w, x in zip(weights, x)])
+    weighted_mean_x = weighted_sum_x / total_weight
+    weighted_mean_y = weighted_sum_y / total_weight
+
+    numerator = 0.0
+    denominator = 0.0
+    for weight, value_x, value_y in zip(weights, x, y):
+        centered_x = value_x - weighted_mean_x
+        numerator += weight * centered_x * (value_y - weighted_mean_y)
+        denominator += weight * centered_x ** 2
     if denominator == 0:
         raise ValueError("Denominator in slope calculation is zero")
 

@@ -220,11 +220,16 @@ def precision_polydiv(numerator, denominator):
     return (quotient, remainder)
 
 
+def lift_foster_elements(resistances, capacitances):
+    """Convert Foster branch values to MPFR at the current precision."""
+    return [mpfr(value) for value in resistances], [mpfr(value) for value in capacitances]
+
+
 def build_mpfr_foster_impedance(therm_resist_fost, therm_capa_fost):
     """Lift Foster ladders into MPFR and return the rational impedance."""
-    mpfr_resist_fost = [mpfr(num) for num in therm_resist_fost]
-    mpfr_capa_fost = [mpfr(denom) for denom in therm_capa_fost]
-
+    mpfr_resist_fost, mpfr_capa_fost = lift_foster_elements(
+        therm_resist_fost, therm_capa_fost
+    )
     mpfr_z_num, mpfr_z_denom = make_z_s(mpfr_resist_fost, mpfr_capa_fost)
 
     return mpfr_resist_fost, mpfr_capa_fost, mpfr_z_num, mpfr_z_denom
@@ -431,34 +436,36 @@ def khatwani_method(n_terms, markov_parameters):
 
 def sobhy_method(n_terms, cleaned_mpfr_num, cleaned_mpfr_denom):
     """Sobhy's interlaced A/B-table alternative to Khatwani."""
-    a_table = [[mpfr("0.0")] * (n_terms) for _ in range(n_terms + 1)]
-    b_table = [[mpfr("0.0")] * (n_terms) for _ in range(n_terms + 1)]
+    if n_terms <= 1:
+        return [], []
 
-    for i in range(n_terms):
-        a_table[0][i] = cleaned_mpfr_denom[i]
-        b_table[0][i] = cleaned_mpfr_denom[i]
+    zero = mpfr("0.0")
+    # A rows need the trailing zero from the triangular table for the B update.
+    prev_a = list(cleaned_mpfr_num[1:n_terms]) + [zero]
+    h_ratio = cleaned_mpfr_denom[0] / prev_a[0]
+    prev_b = [
+        cleaned_mpfr_denom[k + 1] - h_ratio * prev_a[k + 1]
+        for k in range(n_terms - 1)
+    ]
+    large_h = [h_ratio]
+    small_h = [prev_b[0] / prev_a[0]]
 
-    for i in range(n_terms - 1):
-        a_table[1][i] = cleaned_mpfr_num[i + 1]
+    for width in range(n_terms - 2, 0, -1):
+        a_ratio = prev_b[0] / prev_a[0]
+        next_a = [
+            prev_b[k + 1] - a_ratio * prev_a[k + 1]
+            for k in range(width)
+        ] + [zero]
+        h_ratio = prev_a[0] / next_a[0]
+        next_b = [
+            prev_a[k + 1] - h_ratio * next_a[k + 1]
+            for k in range(width)
+        ]
+        large_h.append(h_ratio)
+        small_h.append(next_b[0] / next_a[0])
+        prev_a, prev_b = next_a, next_b
 
-    for k in range(n_terms - 1):
-        j = 1
-        b_table[j][k] = a_table[j - 1][k + 1] - a_table[j - 1][0] / a_table[j][0] * a_table[j][k + 1]
-
-    for j in range(2, n_terms + 1):
-        for k in range(n_terms - j):
-            a_table[j][k] = b_table[j - 1][k + 1] - b_table[j - 1][0] / a_table[j - 1][0] * a_table[j - 1][k + 1]
-        for k in range(n_terms - j):
-            b_table[j][k] = a_table[j - 1][k + 1] - a_table[j - 1][0] / a_table[j][0] * a_table[j][k + 1]
-
-    a = [None] * (n_terms - 1)
-    b = [None] * (n_terms - 1)
-
-    for m in range(1, n_terms):
-        a[m - 1] = a_table[m - 1][0] / a_table[m][0]
-        b[m - 1] = b_table[m][0] / a_table[m][0]
-
-    return a, b
+    return large_h, small_h
 
 
 def conti_frac_convers(n_terms, large_h, small_h):

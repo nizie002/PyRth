@@ -8,7 +8,7 @@ delegates exporting to ``IOManager`` so callers see a simple façade.
 
 import logging
 from typing import Dict
-from itertools import zip_longest
+from itertools import pairwise, zip_longest
 
 import numpy as np
 import scipy.interpolate as ipl
@@ -27,6 +27,50 @@ from .exporter.transient_io_manager import IOManager
 from .transient_core import StructureFunction
 
 logger = logging.getLogger("PyRthLogger")
+
+
+def _bootstrap_structure_intervals(grid, resistances, capacitances):
+    """Summarize replicate curves with bounded interpolation workspace."""
+    first_res = np.array([curve[0] for curve in resistances])
+    last_res = np.array([curve[-1] for curve in resistances])
+    interp_start = np.searchsorted(grid, first_res)
+    plateau_start = np.searchsorted(grid, last_res, side="right")
+    interp_start[np.isnan(last_res)] = grid.size
+    active_start = np.minimum(interp_start, plateau_start)
+
+    interpolators = [
+        ipl.interp1d(resistance, capacitance)
+        for resistance, capacitance in zip(resistances, capacitances)
+    ]
+
+    median = np.empty(grid.size)
+    lower = np.empty(grid.size)
+    upper = np.empty(grid.size)
+    block_size = 512
+
+    for start in range(0, grid.size, block_size):
+        stop = min(start + block_size, grid.size)
+        points = grid[start:stop]
+        samples = np.empty((len(interpolators), points.size))
+        starts = np.clip(interp_start - start, 0, points.size)
+        plateaus = np.clip(plateau_start - start, 0, points.size)
+        for index, interpolate in enumerate(interpolators):
+            left, right = starts[index], plateaus[index]
+            if left < right:
+                samples[index, left:right] = interpolate(points[left:right])
+            samples[index, right:] = capacitances[index][-1]
+
+        # Reduce intervals with the same contributing replicates. Real NaNs
+        # still propagate, and even-sized medians still use NumPy's median.
+        joins = active_start[(active_start > start) & (active_start < stop)]
+        boundaries = np.r_[0, np.unique(joins) - start, points.size]
+        for left, right in pairwise(boundaries):
+            values = samples[active_start <= start + left, left:right]
+            output = slice(start + left, start + right)
+            median[output] = np.median(values, axis=0)
+            lower[output], upper[output] = np.percentile(values, [10, 90], axis=0)
+
+    return median, lower, upper
 
 
 class Evaluation:
@@ -255,7 +299,6 @@ class Evaluation:
                         module.j_fraction_methods()
                     elif module.struc_method == "boor_golub":
                         logger.debug("Using Boor-Golub method for '%s'", module.label)
-                        module.mpfr_foster_impedance()
                         module.boor_golub()
                     elif module.struc_method == "lanczos":
                         logger.debug("Using Lanczos method for '%s'", module.label)
@@ -605,33 +648,15 @@ class Evaluation:
             min_res, max_res, base_num_fine, endpoint=True
         )
 
-        interp_func = [0] * repetitions
-        for n in range(repetitions):
-            interp_func[n] = ipl.interp1d(
-                module.boot_results_struc_res[n], module.boot_results_struc_cap[n]
-            )
-
-        module.boot_struc_cap_av = np.zeros(base_num_fine)
-        module.boot_struc_cap_perc_u = np.zeros(base_num_fine)
-        module.boot_struc_cap_perc_l = np.zeros(base_num_fine)
-
-        for res_idx, res in enumerate(module.boot_struc_res_fine):
-            n_vals = 0
-            vals = [0.0] * repetitions
-            for m in range(repetitions):
-                if res > module.boot_results_struc_res[m][-1]:
-                    vals[n_vals] = module.boot_results_struc_cap[m][-1]
-                    n_vals += 1
-                elif (res >= module.boot_results_struc_res[m][0]) and (
-                    res <= module.boot_results_struc_res[m][-1]
-                ):
-                    vals[n_vals] = interp_func[m](res)
-                    n_vals += 1
-
-            module.boot_struc_cap_av[res_idx] = np.median(vals[:n_vals])
-            module.boot_struc_cap_perc_l[res_idx], module.boot_struc_cap_perc_u[res_idx] = (
-                np.percentile(vals[:n_vals], [10, 90])
-            )
+        (
+            module.boot_struc_cap_av,
+            module.boot_struc_cap_perc_l,
+            module.boot_struc_cap_perc_u,
+        ) = _bootstrap_structure_intervals(
+            module.boot_struc_res_fine,
+            module.boot_results_struc_res,
+            module.boot_results_struc_cap,
+        )
 
         module.data_handlers.add("boot")
 

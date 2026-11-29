@@ -449,14 +449,13 @@ class StructureFunction(dbase.StructureParameters):
 
         phi_norms = np.linalg.norm(phi_unnormalized, axis=0, keepdims=True)
 
-        logger.debug(
-            f"Condition number of unnormalized phi: {np.linalg.cond(phi_unnormalized):.4e}"
-        )
-
         phi_norms[phi_norms == 0] = 1.0
         phi = phi_unnormalized / phi_norms
 
-        logger.debug(f"Condition number of phi: {np.linalg.cond(phi):.4e}")
+        debug_enabled = logger.isEnabledFor(logging.DEBUG)
+        if debug_enabled:
+            logger.debug("Condition number of unnormalized phi: %.4e", np.linalg.cond(phi_unnormalized))
+            logger.debug("Condition number of phi: %.4e", np.linalg.cond(phi))
 
         if self.deconv_mode == "adaptive":
             epsilon = 1e-6
@@ -467,7 +466,8 @@ class StructureFunction(dbase.StructureParameters):
 
             phi = phi / weights[None, :]
 
-            logger.debug(f"Condition number of weighted phi: {np.linalg.cond(phi):.4e}")
+            if debug_enabled:
+                logger.debug("Condition number of weighted phi: %.4e", np.linalg.cond(phi))
 
         if hasattr(self, "lasso_cv_folds") and self.lasso_cv_folds > 1:
             logger.debug(
@@ -695,6 +695,10 @@ class StructureFunction(dbase.StructureParameters):
     def boor_golub(self):
         """Execute the Boor–Golub continued-fraction algorithm in MPFR space."""
 
+        if self.mpfr_resist_fost is None:
+            self.mpfr_resist_fost, self.mpfr_capa_fost = mpu.lift_foster_elements(
+                self.therm_resist_fost, self.therm_capa_fost
+            )
         self.cau_res, self.cau_cap = mpu.boor_golub_cauer(
             self.mpfr_resist_fost, self.mpfr_capa_fost
         )

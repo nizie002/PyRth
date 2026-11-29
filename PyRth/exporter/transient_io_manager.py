@@ -104,8 +104,11 @@ class IOManager:
 
     def export_figures(self):
         """Trigger figure exporter for every module and flush to disk."""
-        self.exporter_output(self.figure_exporter)
-        self.figure_exporter.save_all_figures()
+        try:
+            self.exporter_output(self.figure_exporter)
+            self.figure_exporter.save_all_figures()
+        finally:
+            self.figure_exporter.clear_figures()
 
     def export_all(self):
         """Run CSV and figure exporters sequentially."""
