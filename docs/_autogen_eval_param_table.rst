@@ -22,6 +22,9 @@ Standard Evaluation Parameters
 ``bay_steps`` (default: 1000)
     int: Number of steps for Bayesian deconvolution.
 
+``bay_solver`` (default: "auto")
+    str: Bayesian solver backend. Options: "auto" (FFT for uniform padded grids of at least 1536 bins), "dense", or "fft" (requires uniform spacing).
+
 ``pad_factor_pre`` (default: 0.01)
     float: Padding factor to prepend zeros before deconvolution.
 

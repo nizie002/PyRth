@@ -37,6 +37,20 @@ With square-bracket indices the kernel is a **Toeplitz matrix**
 
    h_k \;=\; W_{kj}\,R_j.
 
+**Solver backends**
+
+``deconv_mode="bayesian"`` runs the same iterative update with either backend.
+Set ``bay_solver="dense"`` to build the response matrix and use dense matrix
+products. Set ``bay_solver="fft"`` to apply the response and its transpose with
+zero-padded FFTs on an increasing, uniformly spaced log-time grid. The FFT
+backend uses linear storage in the grid size. The separate
+:ref:`nid_fft_deconv` method divides by the kernel in frequency space.
+
+The default ``bay_solver="auto"`` uses FFT at 1536 padded grid points and above
+when the grid is uniform to floating-point precision. It uses dense products
+for smaller or nonuniform grids. Choose ``dense`` when comparing with prior
+dense results. The FFT backend can differ by floating-point roundoff.
+
 **Applying Bayes’ theorem**
 
 For vectors Bayes’ rule reads
@@ -72,10 +86,9 @@ logarithmic derivative) and a normalized response matrix, the classic
 **Key properties**
   
 * **Area behavior**
-  After each update, the spectrum sum equals the sum of the measured derivative
-  samples whose predicted derivative is nonzero. PyRth skips zero denominators.
-  Multiplying by the log-time grid spacing gives the measured area, which can
-  miss part of the steady-state thermal resistance on a finite time window.
+  In exact arithmetic, each successful update preserves the sum of the measured
+  derivative. Multiplying by the log-time grid spacing gives the measured
+  area, which can miss part of the steady-state resistance on a finite window.
 * **Non-negativity**  
   With nonnegative data and initialization, the multiplicative updates preserve nonnegativity.
 * **No explicit regulariser needed** – early stopping of the iterations
@@ -95,10 +108,64 @@ logarithmic derivative) and a normalized response matrix, the classic
      h^{(n)} = W\,R^{(n)}
 
   can be compared with the measured derivative at that iteration count.
-* **Zero handling** If the denominator
-  :math:`\sum_j W_{kj} R_j^{(n)}` vanishes for wide spectra, skip the
-  affected :math:`k` or add a tiny :math:`\varepsilon` to avoid division
-  by zero.
-* **Underflow** Late iterations may drive negligible bins below floating-
-  point precision.  Mask them out to save computation without affecting
-  the result.
+* **Zero handling**. A zero measurement contributes a zero ratio. A positive
+  measurement requires a finite, positive prediction. The FFT backend
+  recomputes uncertain predictions at positive measurements and uncertain
+  back-projections on the active spectrum using direct sums. A nonpositive or
+  nonfinite prediction at a positive measurement raises a numerical error.
+
+**Benchmark results**
+
+The table compares the Bayesian stage at 1000 iterations. The published
+values are from Figures 3 and 4 of the `2024 Lanczos paper
+<https://doi.org/10.1109/THERMINIC62015.2024.10732055>`_ and the archived
+Figure 4 data. Those runs used an Intel Core i7-8665U. The current
+values are the fastest warmed runs on an Intel Core i5-12600K using
+PyRth's dry MOSFET measurement fixture. The current runs used the listed
+grid sizes with padding disabled and tested one and four BLAS threads.
+
+.. list-table:: Bayesian deconvolution time at 1000 iterations
+   :header-rows: 1
+
+   * - Log-time bins
+     - Published time (ms)
+     - Current dense (ms)
+     - Current FFT (ms)
+     - Same-machine FFT speedup
+   * - 256
+     - 16.5
+     - 28
+     - 24
+     - 1.2x
+   * - 1536
+     - 2266
+     - 611
+     - 63
+     - 9.6x
+   * - 1984
+     - 4392
+     - 1778
+     - 82
+     - 21.8x
+
+At 1536 and 1984 bins, the published deconvolution times are about 36 and
+54 times the current FFT times, respectively. These comparisons reflect
+different hardware and input traces. The same-machine speedup compares the
+backends on the current fixture. Full NID timing also depends on
+differentiation and the order of the recovered Cauer network.
+
+On an archived noisy trace from the 2024 presentation, the FFT solver took
+69 ms at 1536 bins and 83 ms at 1984 bins. The maximum absolute difference
+from the dense spectrum on that trace was below :math:`6 \times 10^{-12}`.
+The current automatic solver also completed 1000 iterations at 33,422 bins
+in 1.98 s on the MOSFET trace. That grid would require about 8.3 GiB for the
+dense response matrix alone.
+
+The `2021 performance study <https://doi.org/10.3390/en14217068>`_, section
+6.1, reported about 30 s at 250 bins for order :math:`10^5` iterations. The
+current dense solver took 4.9 s at 250 bins and exactly 100,000 iterations.
+The `2025 THERMINIC paper
+<https://doi.org/10.1109/THERMINIC65879.2025.11216930>`_, section III-C,
+reported spectrum calculation under 100 ms with 250 bins and 1000 Bayesian
+iterations. The current dense Bayesian stage took 11 ms at those settings.
+The published upper bound gives context for the small-grid result.

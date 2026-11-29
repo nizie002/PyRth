@@ -610,17 +610,12 @@ class StructureFunction(dbase.StructureParameters):
     def perform_bayesian_deconvolution(self):
         """Run the iterative Bayesian solver described in the theory chapter.
 
-        Builds the dense response matrix for the padded log-time axis and
-        delegates to ``eng.bayesian_deconvolution`` which alternates between
-        residual back-projection and spectrum updates.  The output spectrum is
-        scaled to account for padding and then integrated so the later network
-        synthesis code can treat it identically to FFT/LASSO results.
+        Use the configured backend for the forward and adjoint products on
+        the padded log-time grid. Integrate the resulting bin masses for the
+        later network synthesis steps.
         """
-
-        re_mat = eng.response_matrix(self.log_time_pad, self.pad_time_size)
-
-        self.time_spec = eng.bayesian_deconvolution(
-            re_mat, self.imp_deriv_interp, self.bay_steps
+        self.time_spec = eng.solve_bayesian(
+            self.log_time_pad, self.imp_deriv_interp, self.bay_steps, self.bay_solver
         )
 
         self.time_spec *= self.log_time_delta

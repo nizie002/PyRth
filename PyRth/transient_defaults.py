@@ -62,6 +62,10 @@ class EvalDefaults:
         default=1000,
         doc="int: Number of steps for Bayesian deconvolution.",
     )
+    bay_solver: str = doc_field(
+        default="auto",
+        doc='str: Bayesian solver backend. Options: "auto" (FFT for uniform padded grids of at least 1536 bins), "dense", or "fft" (requires uniform spacing).',
+    )
     pad_factor_pre: float = doc_field(
         default=0.01,
         doc="float: Padding factor to prepend zeros before deconvolution.",

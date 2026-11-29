@@ -1,7 +1,15 @@
 """Core numerical routines for transient analysis."""
 
+import logging
+
 import numpy as np
 from numba import njit
+from scipy.fft import irfft, next_fast_len, rfft
+
+logger = logging.getLogger("PyRthLogger")
+
+# At smaller grids the dense BLAS products can be faster than guarded FFTs.
+_BAYESIAN_FFT_MIN_SIZE = 1536
 
 
 @njit(cache=True)
@@ -214,26 +222,58 @@ def derivative(
 
 
 @njit(cache=True)
+def _bayesian_ratio(observed, prediction, ratio):
+    for i in range(len(observed)):
+        if observed[i] == 0.0:
+            ratio[i] = 0.0
+            continue
+        predicted = prediction[i]
+        if not np.isfinite(predicted) or predicted <= 0.0:
+            raise FloatingPointError(
+                "Bayesian deconvolution requires a finite positive prediction "
+                "for a positive observation."
+            )
+        ratio[i] = observed[i] / predicted
+        if not np.isfinite(ratio[i]):
+            raise FloatingPointError("Bayesian deconvolution ratio overflowed.")
+
+
+@njit(cache=True)
+def _bayesian_update(estimate, correction):
+    for i in range(len(estimate)):
+        if estimate[i] > 0.0:
+            updated = estimate[i] * correction[i]
+            if not np.isfinite(updated) or updated < 0.0:
+                raise FloatingPointError("Bayesian deconvolution produced an invalid spectrum.")
+            estimate[i] = updated
+
+
+@njit(cache=True)
 def bayesian_deconvolution(
     re_mat=np.array([[]]), imp_deriv_interp=np.array([]), n=float(1.0)
 ):
-    """Iteratively deconvolve a response matrix from a derivative signal."""
-
-    true = imp_deriv_interp.copy().reshape(-1, 1)
-
+    """Run the Bayesian update using a dense response matrix."""
+    estimate = imp_deriv_interp.copy()
+    ratio = np.empty_like(estimate)
     for _ in range(n):
+        prediction = np.dot(re_mat, estimate.reshape(-1, 1)).reshape(-1)
+        _bayesian_ratio(imp_deriv_interp, prediction, ratio)
+        correction = np.dot(ratio.reshape(1, -1), re_mat).reshape(-1)
+        _bayesian_update(estimate, correction)
+    return estimate
 
-        denom = np.dot(re_mat, true).reshape(-1)
 
-        denom[denom == 0.0] = np.inf
+@njit(cache=True)
+def _bayesian_weights(offsets):
+    return np.exp(offsets - np.exp(offsets))
 
-        q_vec = np.divide(imp_deriv_interp, denom).reshape(1, -1)
 
-        k_sum = np.dot(q_vec, re_mat).reshape(-1, 1)
-
-        true = np.multiply(k_sum, true)
-
-    return true.flatten()
+@njit(cache=True)
+def _bayesian_normalization(domain):
+    normalization = np.sum(_bayesian_weights(domain))
+    if not np.isfinite(normalization) or normalization <= 0.0:
+        raise FloatingPointError("Bayesian response normalization must be finite and positive.")
+    return normalization
 
 
 @njit(cache=True)
@@ -242,16 +282,114 @@ def response_matrix(domain=np.array([]), x_len=float(1.0)):
 
     response = np.zeros((x_len, x_len))
 
-    norm = np.sum(np.exp(domain - np.exp(domain)))
+    norm = _bayesian_normalization(domain)
 
     for it_line in range(x_len):
         for it_row in range(x_len):
             response[it_line, it_row] = domain[it_line] - domain[it_row]
-    response = np.exp(response - np.exp(response))
+    response = _bayesian_weights(response)
 
     response /= norm
 
     return response
+
+
+def _uniform_log_step(domain):
+    """Return spacing for a log grid uniform to floating-point roundoff."""
+    if domain.size == 1:
+        return 0.0
+    start, stop = domain[0], domain[-1]
+    tolerance = 16 * np.finfo(domain.dtype).eps * max(abs(start), abs(stop))
+    if np.all(np.diff(domain) > 0) and np.all(
+        np.abs(domain - np.linspace(start, stop, domain.size)) <= tolerance
+    ):
+        return (stop - start) / (domain.size - 1)
+    return None
+
+
+@njit(cache=True)
+def _repair_bayesian_projection(projected, active, vector, row_weights, cutoff, support):
+    """Recompute uncertain entries as direct sums of nonnegative terms."""
+    offset = len(vector) - 1
+    first_lag, last_lag = support
+    for i in range(len(vector)):
+        if active[i] and (not np.isfinite(projected[i]) or projected[i] <= cutoff):
+            start = max(0, i + first_lag)
+            stop = min(len(vector), i + last_lag + 1)
+            first_weight = offset + start - i
+            projected[i] = np.dot(
+                row_weights[first_weight:first_weight + stop - start], vector[start:stop]
+            )
+
+
+def _bayesian_fft(domain, observed, steps, spacing):
+    """Apply the response and its transpose using one Toeplitz embedding."""
+    size = domain.size
+    offset = size - 1
+    lags = np.arange(-offset, size) * spacing
+    kernel = _bayesian_weights(lags) / _bayesian_normalization(domain)
+    if not np.all(np.isfinite(kernel)):
+        raise FloatingPointError("Bayesian response kernel must be finite.")
+
+    # The first column starts the embedding and the reversed first row ends
+    # it. Cropping the first size outputs gives the finite Toeplitz product.
+    fft_size = next_fast_len(2 * size - 1, real=True)
+    embedding = np.zeros(fft_size)
+    embedding[:size] = kernel[offset:]
+    embedding[fft_size - offset:] = kernel[:offset]
+    kernel_fft = rfft(embedding)
+    adjoint_fft = kernel_fft.conj()
+
+    nonzero = np.flatnonzero(kernel)
+    adjoint_support = (nonzero[0] - offset, nonzero[-1] - offset)
+    forward_support = (-adjoint_support[1], -adjoint_support[0])
+    forward_rows = kernel[::-1].copy()
+
+    # Scale the roundoff check by the kernel's absolute sum and the largest
+    # input value. It selects direct recomputations and never floors a ratio.
+    roundoff_scale = 16 * np.finfo(float).eps * np.log2(fft_size) * kernel.sum()
+    estimate = observed.copy()
+    observed_positive = observed > 0.0
+    ratio = np.empty_like(observed)
+    for _ in range(steps):
+        prediction = irfft(kernel_fft * rfft(estimate, fft_size), fft_size)[:size]
+        _repair_bayesian_projection(
+            prediction, observed_positive, estimate, forward_rows,
+            roundoff_scale * estimate.max(), forward_support,
+        )
+        _bayesian_ratio(observed, prediction, ratio)
+        correction = irfft(adjoint_fft * rfft(ratio, fft_size), fft_size)[:size]
+        _repair_bayesian_projection(
+            correction, estimate > 0.0, ratio, kernel,
+            roundoff_scale * ratio.max(), adjoint_support,
+        )
+        _bayesian_update(estimate, correction)
+    return estimate
+
+
+def solve_bayesian(domain, observed, steps, solver="auto"):
+    """Select the dense or FFT backend for the Bayesian update."""
+    if solver not in ("auto", "dense", "fft"):
+        raise ValueError("bay_solver must be 'auto', 'dense', or 'fft'.")
+    domain = np.asarray(domain, dtype=np.float64)
+    observed = np.asarray(observed, dtype=np.float64)
+    if domain.ndim != 1 or domain.size == 0 or observed.shape != domain.shape:
+        raise ValueError("Bayesian deconvolution needs equal-length log-time and derivative vectors.")
+    if not np.all(np.isfinite(domain)) or not np.all(np.isfinite(observed)):
+        raise ValueError("Bayesian deconvolution needs finite log-time and derivative values.")
+    if np.any(observed < 0.0):
+        raise ValueError("Bayesian deconvolution needs a nonnegative derivative.")
+
+    if solver == "fft" or (solver == "auto" and domain.size >= _BAYESIAN_FFT_MIN_SIZE):
+        spacing = _uniform_log_step(domain)
+        if spacing is not None:
+            logger.debug("Using the FFT Bayesian solver for %d bins", domain.size)
+            return _bayesian_fft(domain, observed, steps, spacing)
+        if solver == "fft":
+            raise ValueError("The FFT Bayesian solver requires an increasing uniform log-time grid.")
+
+    logger.debug("Using the dense Bayesian solver for %d bins", domain.size)
+    return bayesian_deconvolution(response_matrix(domain, domain.size), observed, steps)
 
 
 @njit(cache=True)
