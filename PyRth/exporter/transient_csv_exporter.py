@@ -27,6 +27,7 @@ import os
 import numpy as np
 import numpy.polynomial.polynomial as poly
 
+from .._estimator_strategies import bootstrap_spectrum_axis
 from .transient_base_exporter import BaseExporter
 
 logger = logging.getLogger("PyRthLogger")
@@ -380,6 +381,7 @@ class CSVExporter(BaseExporter):
 
     def boot_data_handler(self, module):
         """Export bootstrap-derived impedance, derivative, spectrum, and structure stats."""
+        spectrum_time = np.exp(bootstrap_spectrum_axis(module))
         boot_data = [
             (
                 module.save_boot_impedance,
@@ -427,42 +429,42 @@ class CSVExporter(BaseExporter):
                 module.save_boot_time_spec,
                 "boot_time_spec_av",
                 "820",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_time_spec_av,
             ),
             (
                 module.save_boot_time_spec,
                 "boot_time_spec_u",
                 "821",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_time_spec_perc_u,
             ),
             (
                 module.save_boot_time_spec,
                 "boot_time_spec_l",
                 "822",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_time_spec_perc_l,
             ),
             (
                 module.save_boot_sum_time_spec,
                 "boot_sum_time_spec_av",
                 "830",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_sum_time_spec_av,
             ),
             (
                 module.save_boot_sum_time_spec,
                 "boot_sum_time_spec_u",
                 "831",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_sum_time_spec_perc_u,
             ),
             (
                 module.save_boot_sum_time_spec,
                 "boot_sum_time_spec_l",
                 "832",
-                np.exp(module.boot_deriv_time),
+                spectrum_time,
                 module.boot_sum_time_spec_perc_l,
             ),
             (

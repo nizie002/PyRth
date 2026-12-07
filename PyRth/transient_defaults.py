@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import MISSING, asdict, dataclass, field, replace
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, overload
 
 import numpy as np
 
@@ -18,7 +18,14 @@ logger = logging.getLogger("PyRthLogger")
 _last_logged_params: Dict[str, Any] = {}
 
 
-def doc_field(*, default=MISSING, default_factory=MISSING, doc: str):
+def doc_field(
+    *,
+    default=MISSING,  # type: object
+    default_factory=MISSING,  # type: object
+    doc: str,
+    kw_only: bool = False,
+):
+    # type: (...) -> Any
     """Attach documentation metadata to dataclass fields."""
 
     metadata = {"doc": doc}
@@ -27,6 +34,8 @@ def doc_field(*, default=MISSING, default_factory=MISSING, doc: str):
         kwargs["default"] = default
     if default_factory is not MISSING:
         kwargs["default_factory"] = default_factory
+    if kw_only:
+        kwargs["kw_only"] = True
     return field(**kwargs) # pylint: disable=invalid-field-call
 
 
@@ -238,6 +247,11 @@ class EvalDefaults:
         default=10,
         doc="int: Number of uniform RC-line sections in the optimization model.",
     )
+    identification_type: str = doc_field(
+        default="standard",
+        doc="str: Estimator to provide trace, spectrum, and Cauer inputs to optimization.",
+        kw_only=True,
+    )
     input_mode: str = doc_field(
         default="impedance",
         doc="str: Input data type. Options: 'impedance', 'temp', 'volt', 't3ster'.",
@@ -252,7 +266,7 @@ class EvalDefaults:
     )
     repetitions: int = doc_field(
         default=1000,
-        doc="int: Number of repetitions for bootstrapping analysis.",
+        doc="int: Positive number of repetitions for bootstrapping analysis.",
     )
     random_seed: Optional[int] = doc_field(
         default=None,
@@ -260,7 +274,7 @@ class EvalDefaults:
     )
     bootstrap_mode: str = doc_field(
         default="from_data",
-        doc='str: Method for generating bootstrap samples. Options: "from_theo", "from_data", "given", "given_with_opt".',
+        doc='str: Method for generating bootstrap samples. Options: "from_theo" and "from_data".',
     )
     normalize_impedance_to_previous: bool = doc_field(
         default=False,
@@ -538,6 +552,7 @@ _ALL_DEFAULT_KEYS = set(_ALL_DEFAULTS.keys())
 
 
 def deep_equals(val1, val2):
+    # type: (object, object) -> object
     """Compare potentially nested values, supporting numpy arrays."""
 
     if val1 is None or val2 is None:
@@ -587,13 +602,28 @@ def parameters_to_dict(
     raise TypeError("Unsupported parameter container")
 
 
+@overload
+def validate_and_merge_defaults(
+    params: Mapping[str, object],
+    self_parameters: StructureParameters | None = None,
+) -> StructureParameters: ...
+
+@overload
+def validate_and_merge_defaults(
+    params: Mapping[str, object],
+    self_parameters: Mapping[str, object],
+) -> Dict[str, object]: ...
+
+
 def validate_and_merge_defaults(
     params: Mapping[str, Any],
     self_parameters: Optional[StructureParameters | Mapping[str, Any]] = None,
 ) -> StructureParameters | Dict[str, Any]:
     """Merge overrides into the provided parameter container while logging deviations."""
 
+    sig: tuple[object, object]
     merged = copy_parameters(self_parameters)
+    mapping = None if isinstance(merged, StructureParameters) else merged
 
     for key, value in params.items():
         if key not in _ALL_DEFAULT_KEYS:
@@ -602,10 +632,10 @@ def validate_and_merge_defaults(
             )
             continue
 
-        if isinstance(merged, StructureParameters):
+        if mapping is None:
             setattr(merged, key, value)
         else:
-            merged[key] = value
+            mapping[key] = value
         default_value = _ALL_DEFAULTS.get(key)
 
         if key in {"data", "calib"} and value is not None:
@@ -621,6 +651,17 @@ def validate_and_merge_defaults(
                     logger.debug("%s: object type=%s", key, type(value))
                     _last_logged_params[key] = sig
             continue
+
+        # Preserved defaults are common in every sweep row. Built-in scalars
+        # with identical values can skip the recursive comparison and logging.
+        if value is default_value:
+            if value is None:
+                continue
+            scalar_type = type(value)
+            if scalar_type is bool or scalar_type is int or scalar_type is str:
+                continue
+            if scalar_type is float and value == default_value:
+                continue
 
         is_equal = deep_equals(value, default_value)
         if isinstance(is_equal, np.ndarray):

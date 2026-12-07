@@ -90,6 +90,7 @@ def norm_structure(theo_x, theo_y, compare_x, compare_y):
     # Midpoints keep the logarithm well defined at the cumulative origin.
     edges = np.linspace(min_res, max_res, 1_000_001)
     resistance = (edges[:-1] + edges[1:]) / 2
+    del edges  # The million-point grid is no longer needed during interpolation.
     recovered = np.interp(resistance, compare_x, compare_y)
     theoretical = np.interp(resistance, theo_x, theo_y)
     if max_res > theo_x[-1]:
@@ -99,6 +100,7 @@ def norm_structure(theo_x, theo_y, compare_x, compare_y):
             beyond = resistance > theo_x[-1]
             theoretical[beyond] += slope * (resistance[beyond] - theo_x[-1])
 
+    del resistance
     log_error = np.log(np.clip(recovered, 1e-300, cap_limit)) - np.log(
         np.clip(theoretical, 1e-300, cap_limit)
     )

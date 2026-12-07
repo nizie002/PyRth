@@ -154,6 +154,9 @@ Standard Evaluation Parameters
 ``opt_model_layers`` (default: 10)
     int: Number of uniform RC-line sections in the optimization model.
 
+``identification_type`` (default: "standard")
+    str: Estimator to provide trace, spectrum, and Cauer inputs to optimization.
+
 ``input_mode`` (default: "impedance")
     str: Input data type. Options: 'impedance', 'temp', 'volt', 't3ster'.
 
@@ -164,13 +167,13 @@ Standard Evaluation Parameters
     bool: If True, only calculate the impedance curve and skip spectrum/structure function steps.
 
 ``repetitions`` (default: 1000)
-    int: Number of repetitions for bootstrapping analysis.
+    int: Positive number of repetitions for bootstrapping analysis.
 
 ``random_seed`` (default: None)
     int | None: Random seed for bootstrapping to ensure reproducibility.
 
 ``bootstrap_mode`` (default: "from_data")
-    str: Method for generating bootstrap samples. Options: "from_theo", "from_data", "given", "given_with_opt".
+    str: Method for generating bootstrap samples. Options: "from_theo" and "from_data".
 
 ``normalize_impedance_to_previous`` (default: False)
     bool: In batch processing, normalize subsequent impedance curves to the first one.

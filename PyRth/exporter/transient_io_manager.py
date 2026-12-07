@@ -15,11 +15,17 @@ simple—callers only flip handler flags—and still yields a full suite of outp
 per evaluation run, even when dozens of modules are queued.
 """
 
+from collections.abc import Callable, Mapping
 import logging
+from typing import TYPE_CHECKING
 
 from .transient_csv_exporter import CSVExporter
 from .transient_figure_exporter import FigureExporter
 from .transient_base_exporter import BaseExporter
+
+if TYPE_CHECKING:
+    from ..transient_core import StructureFunction
+    from .transient_base_fig import StructureFigure
 
 logger = logging.getLogger("PyRthLogger")
 
@@ -47,13 +53,15 @@ class IOManager:
     }
 
     def __init__(self, modules):
+        # type: (Mapping[str, StructureFunction]) -> None
         self.modules = modules
-        self.figures = {}
+        self.figures: dict[str, StructureFigure] = {}
 
         self.csv_exporter = CSVExporter()
         self.figure_exporter = FigureExporter(self.figures)
 
     def exporter_output(self, exporter: BaseExporter):
+        # type: (...) -> None
         """Run each module through the handlers supported by ``exporter``."""
         logger.info("Saving output data")
         saved_files = []
@@ -64,12 +72,15 @@ class IOManager:
                 f"Processing {exporter.type} output for Module {module.label} capabilities: {module.data_handlers}"
             )
 
-            capabilities = getattr(module, "data_handlers", [])
+            capabilities: set[str] | list[str] = getattr(module, "data_handlers", [])
 
             for capability in capabilities:
                 if capability in self.handlers:
                     try:
-                        result = getattr(exporter, self.handlers[capability])(module)
+                        handler: Callable[[StructureFunction], object] = getattr(
+                            exporter, self.handlers[capability]
+                        )
+                        result = handler(module)
                         if exporter.type == "DataExporter" and result is not None:
                             if isinstance(result, list):
                                 saved_files.extend([path for path in result if path])
@@ -99,10 +110,12 @@ class IOManager:
                 logger.info("Saved %d CSV file(s)", total)
 
     def export_csv(self):
+        # type: () -> None
         """Trigger CSV exporter for every module."""
         self.exporter_output(self.csv_exporter)
 
     def export_figures(self):
+        # type: () -> None
         """Trigger figure exporter for every module and flush to disk."""
         try:
             self.exporter_output(self.figure_exporter)
@@ -111,6 +124,7 @@ class IOManager:
             self.figure_exporter.clear_figures()
 
     def export_all(self):
+        # type: () -> None
         """Run CSV and figure exporters sequentially."""
         self.export_csv()
         self.export_figures()

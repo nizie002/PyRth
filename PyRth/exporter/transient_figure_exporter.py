@@ -17,6 +17,10 @@ The same numeric scheme is reused by the CSV exporter so assets stay aligned.
 import gc
 import logging
 import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .transient_base_fig import StructureFigure
 
 from .transient_base_exporter import BaseExporter
 from .transient_figures import (
@@ -142,6 +146,7 @@ class FigureExporter(BaseExporter):
     }
 
     def __init__(self, figures):
+        # type: (dict[str, StructureFigure]) -> None
         """Keep a reference to the IOManager figure cache."""
 
         super().__init__()

@@ -36,6 +36,7 @@ docs = [
 ]
 dev = [
     "pytest>=9.0.0,<10.0.0",
+    "mypy==2.1.0",
 ]
 
 
@@ -44,3 +45,30 @@ Homepage = "https://github.com/nizie002/PyRth"
 
 [tool.setuptools]
 packages = ["PyRth", "PyRth.utils", "PyRth.exporter"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "typings"
+follow_imports = "silent"
+files = [
+    "PyRth/_derivative.py",
+    "PyRth/_ensemble_workflows.py",
+    "PyRth/_estimator_strategies.py",
+    "PyRth/_evaluation_graph.py",
+    "PyRth/_execution.py",
+    "PyRth/_kernel_types.py",
+    "PyRth/_model_workflows.py",
+    "PyRth/_public_workflows.py",
+    "PyRth/_workflows.py",
+    "PyRth/_workflow_fields.py",
+    "PyRth/exporter/transient_io_manager.py",
+    "PyRth/transient_core.py",
+    "PyRth/transient_defaults.py",
+    "PyRth/transient_scripts.py",
+    "PyRth/utils/perf_monitor.py",
+]
+
+[[tool.mypy.overrides]]
+module = ["PyRth.transient_engine"]
+follow_imports = "skip"

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Reuse a completed identification or optimization result for temperature prediction on multiple power profiles.
 - Document measured Foster-to-Cauer runtime, accuracy, and precision, with differential structure-function plots.
 
 ### Changed

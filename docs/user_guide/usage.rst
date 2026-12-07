@@ -29,6 +29,42 @@ PyRth offers several evaluation methods to process thermal transient data. The m
 - :py:meth:`~PyRth.transient_scripts.Evaluation.temperature_prediction_module`
   Predicts temperature changes from measured power data using computed impulse responses and convolution.
 
+To apply several power profiles to the same fitted model, pass the completed
+model to each prediction call.
+
+.. code-block:: python
+
+    fitted = evaluation.optimization_module(fit_parameters)
+    first = evaluation.temperature_prediction_module({
+        "model": fitted, "power_data": first_profile, "label": "first_prediction",
+    })
+    second = evaluation.temperature_prediction_module({
+        "model": fitted, "power_data": second_profile, "label": "second_prediction",
+    })
+
+Each call registers a separate prediction and reads the current response from
+the supplied model. The fitted or theoretical response is selected when
+available. Pass ``evaluation_type="standard"`` to select the original identified
+response from a fitted model. The ``model`` option applies only to that call.
+
+Optimization can also reuse an identification. Supply the completed model
+and the fit settings to create a separate fit.
+
+.. code-block:: python
+
+    identified = evaluation.standard_module(identification_parameters)
+    fitted = evaluation.optimization_module({
+        **fit_parameters, "model": identified, "label": "fitted",
+    })
+
+``identification_type`` selects the estimator that supplies the initial trace,
+spectrum, and Cauer curve. It defaults to ``"standard"`` and applies to
+optimization inside sweeps, comparisons, and bootstrap as well. If a
+completed identification was produced by a different estimator, supply its
+``identification_type`` with the model. A reused fit also retains the original
+response when the identification supplies one. You can apply an excitation
+to that response by passing ``evaluation_type="standard"`` with the fit.
+
 
 
 Data Sources

@@ -13,6 +13,7 @@ import numpy as np
 import numpy.polynomial.polynomial as poly
 import scipy.interpolate as interp
 
+from .._estimator_strategies import bootstrap_spectrum_axis
 from .transient_base_fig import StructureFigure
 from . import figure_comments
 
@@ -815,8 +816,9 @@ class BootTimeSpecFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
+        spectrum_time = np.exp(bootstrap_spectrum_axis(module))
         self.ax.semilogx(
-            np.exp(module.boot_deriv_time),
+            spectrum_time,
             module.boot_time_spec_av,
             linewidth=1.5,
             markersize=0.0,
@@ -824,7 +826,7 @@ class BootTimeSpecFigure(StructureFigure):
             color=self.next_color(),
         )
         self.ax.fill_between(
-            np.exp(module.boot_deriv_time),
+            spectrum_time,
             module.boot_time_spec_perc_u,
             module.boot_time_spec_perc_l,
             alpha=0.5,
@@ -842,8 +844,9 @@ class BootSumTimeSpecFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
+        spectrum_time = np.exp(bootstrap_spectrum_axis(module))
         self.ax.semilogx(
-            np.exp(module.boot_deriv_time),
+            spectrum_time,
             module.boot_sum_time_spec_av,
             linewidth=1.5,
             markersize=0.0,
@@ -851,7 +854,7 @@ class BootSumTimeSpecFigure(StructureFigure):
             color=self.next_color(),
         )
         self.ax.fill_between(
-            np.exp(module.boot_deriv_time),
+            spectrum_time,
             module.boot_sum_time_spec_perc_u,
             module.boot_sum_time_spec_perc_l,
             alpha=0.5,

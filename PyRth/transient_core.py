@@ -6,7 +6,7 @@ It orchestrates ingest, deconvolution, spectrum conditioning, and the
 conversion algorithms described throughout the theory docs.
 """
 import logging
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping, TYPE_CHECKING, cast
 import gmpy2 as gp
 import numpy as np
 import numpy.fft as fftpack
@@ -15,11 +15,22 @@ import numpy.polynomial.polynomial as poly
 from sklearn.linear_model import Lasso, LassoCV
 from sklearn.metrics import r2_score
 
-from . import transient_filter_functions as flt
-from .utils import transient_utils as utl
-from . import transient_mpfr_utils as mpu
-from . import transient_engine as eng
 from . import transient_defaults as dbase
+from ._derivative import differentiate
+
+if TYPE_CHECKING:
+    from typing import Literal
+
+    from .utils.perf_monitor import PerformanceMonitor
+    from gmpy2 import mpfr
+    from numpy.typing import NDArray
+    from ._estimator_strategies import LogResponse
+    from ._kernel_types import RealArray as Array, ComplexArray, eng, flt, mpu, utl
+else:
+    from . import transient_filter_functions as flt
+    from .utils import transient_utils as utl
+    from . import transient_mpfr_utils as mpu
+    from . import transient_engine as eng
 
 logger = logging.getLogger("PyRthLogger")
 
@@ -33,7 +44,82 @@ class StructureFunction(dbase.StructureParameters):
     conceptual stage.
     """
 
+    if TYPE_CHECKING:
+        _identification_workspace: StructureFunction
+        _identified_response: LogResponse
+        _preserve_registration: bool
+        back_imp: Array
+        back_imp_deriv: Array
+        bins: Array
+        boot_deriv_av: Array
+        boot_deriv_perc_l: Array
+        boot_deriv_perc_u: Array
+        boot_deriv_time: Array
+        boot_spectrum_time: Array
+        boot_imp_av: Array
+        boot_imp_perc_l: Array
+        boot_imp_perc_u: Array
+        boot_imp_time: Array
+        boot_results_deriv: Array
+        boot_results_imp: Array
+        boot_results_struc_cap: list[Array | Literal[0]]
+        boot_results_struc_res: list[Array | Literal[0]]
+        boot_results_sum_timeconst: Array
+        boot_results_timeconst: Array
+        boot_struc_cap_av: Array
+        boot_struc_cap_perc_l: Array
+        boot_struc_cap_perc_u: Array
+        boot_struc_res_fine: Array
+        boot_sum_time_spec_av: Array
+        boot_sum_time_spec_perc_l: Array
+        boot_sum_time_spec_perc_u: Array
+        boot_time_spec_av: Array
+        boot_time_spec_perc_l: Array
+        boot_time_spec_perc_u: Array
+        cau_cap_opt: Array
+        cau_res_opt: Array
+        fin_cap: Array
+        fin_cap_diff: Array
+        fin_res: Array
+        fin_res_diff: Array
+        gauss_curve: Array
+        hist: Array
+        impulse_response_int: Array
+        init_opt_imp_cap: Array
+        init_opt_imp_cap_diff: Array
+        init_opt_imp_res: Array
+        init_opt_imp_res_diff: Array
+        init_opt_struc_cap: Array
+        init_opt_struc_res: Array
+        init_theo_imp_deriv: Array
+        init_theo_impedance: Array
+        init_theo_time_const: Array
+        lin_time: Array
+        lin_time_pos: Array
+        mod_key_display_name: str
+        mod_value_list: list[object]
+        opt_imp: Array
+        opt_log_time: Array
+        power_function: Array
+        power_function_int: Array
+        power_t: Array
+        predicted_temperature: Array
+        reference_impulse_response: Array
+        reference_time: Array
+        stored_early_zth: float
+        structure_comparison: Array
+        theo_diff_struc: Array
+        theo_imp_deriv: Array
+        theo_impedance: Array
+        theo_int_cau_cap: Array
+        theo_int_cau_res: Array
+        theo_log_time: Array
+        theo_time_const: Array
+        time_const_comparison: Array
+        total_resist_diff: Array
+
     def __init__(self, params: dbase.StructureParameters | Mapping[str, Any]):
+        # type: (...) -> None
         """Copy/validate parameters and program the MPFR precision context.
 
         Parameters can be provided as a ``StructureParameters`` dataclass (copied
@@ -51,49 +137,49 @@ class StructureFunction(dbase.StructureParameters):
 
         super().__init__(**dbase.parameters_to_dict(param_instance))
 
-        self.io_manager = None
+        self.io_manager: object | None = None
 
-        self.data_handlers = set()
+        self.data_handlers: set[str] = set()
 
-        self.data_header = None
-        self.data_pwr = None
-        self.data_tco = None
-        self.t3_lsb = None
-        self.t3_uref = None
-        self.t3_kfac = None
+        self.data_header: list[NDArray[np.str_]] | None = None
+        self.data_pwr: list[list[str]] | None = None
+        self.data_tco: Array | None = None
+        self.t3_lsb: float | None = None
+        self.t3_uref: float | None = None
+        self.t3_kfac: Array | None = None
 
         # placeholders for attributes populated during pipeline steps
-        self.time = None
-        self.time_raw = None
-        self.impedance = None
-        self.temperature = None
-        self.temp_raw = None
-        self.voltage = None
-        self.log_time = None
-        self.log_time_pad = None
-        self.log_time_interp = None
-        self.log_time_delta = None
-        self.imp_deriv_interp = None
+        self.time: Array | None = None
+        self.time_raw: Array | None = None
+        self.impedance: Array | None = None
+        self.temperature: Array | None = None
+        self.temp_raw: Array | None = None
+        self.voltage: Array | None = None
+        self.log_time: Array | None = None
+        self.log_time_pad: Array | None = None
+        self.log_time_interp: Array | None = None
+        self.log_time_delta: float | None = None
+        self.imp_deriv_interp: Array | None = None
         self.bz_curve = np.array([])
-        self.imp_smooth = None
-        self.imp_smooth_full = None
-        self.time_spec = None
-        self.sum_time_spec = None
-        self.deconv_t = None
-        self.fft_idi = None
-        self.fft_idi_pegrm = None
-        self.fft_wgt = None
-        self.fft_freq = None
-        self.fft_wgt_freq = None
+        self.imp_smooth: Array | None = None
+        self.imp_smooth_full: Array | None = None
+        self.time_spec: Array | None = None
+        self.sum_time_spec: Array | None = None
+        self.deconv_t: ComplexArray | None = None
+        self.fft_idi: ComplexArray | None = None
+        self.fft_idi_pegrm: Array | None = None
+        self.fft_wgt: ComplexArray | None = None
+        self.fft_freq: Array | None = None
+        self.fft_wgt_freq: Array | None = None
         self.pad_time_size = 0
-        self.lower_fit_index = None
-        self.upper_fit_index = None
-        self.expl_ft_prm = None
-        self.trans_weight = None
-        self.current_filter = None
-        self.therm_resist_fost = None
-        self.therm_capa_fost = None
-        self.perf_monitor = None
+        self.lower_fit_index: np.intp | None = None
+        self.upper_fit_index: np.intp | None = None
+        self.expl_ft_prm: Array | None = None
+        self.trans_weight: Array | None = None
+        self.current_filter: Array | None = None
+        self.therm_resist_fost: Array | None = None
+        self.therm_capa_fost: Array | None = None
+        self.perf_monitor: PerformanceMonitor | None = None
         self.save_perf = False
         self.look_at_perf = False
         self.crop_time_spec = np.array([])
@@ -103,10 +189,10 @@ class StructureFunction(dbase.StructureParameters):
         self.int_cau_res = np.array([])
         self.int_cau_cap = np.array([])
         self.diff_struc = np.array([])
-        self.mpfr_resist_fost = None
-        self.mpfr_capa_fost = None
-        self.mpfr_z_num = None
-        self.mpfr_z_denom = None
+        self.mpfr_resist_fost: list[mpfr] | None = None
+        self.mpfr_capa_fost: list[mpfr] | None = None
+        self.mpfr_z_num: list[mpfr] | None = None
+        self.mpfr_z_denom: list[mpfr] | None = None
 
         if not isinstance(self.precision, int) or self.precision <= 0:
             raise ValueError(
@@ -116,6 +202,7 @@ class StructureFunction(dbase.StructureParameters):
         gp.get_context().precision = self.precision  # pylint: disable=no-member
 
     def read_t3ster(self, f):
+        # type: (Iterable[str]) -> None
         """Read the three T3Ster companion files and derive instrument meta-data.
 
         The raw files contain digitized temperatures, power calibration, and
@@ -127,6 +214,10 @@ class StructureFunction(dbase.StructureParameters):
         no longer ingestible by PyRth, so this path only works with older
         instruments that still export the legacy companion files.
         """
+        if TYPE_CHECKING:
+            self.infile = cast(str, self.infile)
+            self.infile_pwr = cast(str, self.infile_pwr)
+            self.infile_tco = cast(str, self.infile_tco)
         self.data_header = [np.array(line.strip().split(" ")) for line in f]
         self.data = np.loadtxt(self.infile, delimiter=" ", skiprows=7)
         self.data_pwr = [
@@ -134,7 +225,8 @@ class StructureFunction(dbase.StructureParameters):
             for line in open(self.infile_pwr, encoding="utf-8")
         ]
         self.data_tco = np.loadtxt(self.infile_tco, delimiter="\t", skiprows=7)
-        self.power_step = next(
+        # Some files omit the power entry. The ingest path owns the resulting value.
+        self.power_step = next(  # type: ignore[assignment]
             (
                 float(arr[1])
                 for arr in self.data_pwr
@@ -149,6 +241,7 @@ class StructureFunction(dbase.StructureParameters):
         )
 
     def make_z(self):
+        # type: () -> None
         """Front-end dispatcher that converts the chosen input into Zth.
 
         Depending on ``input_mode`` this method routes to the appropriate
@@ -192,16 +285,25 @@ class StructureFunction(dbase.StructureParameters):
         elif self.input_mode in ["temp", "volt"]:
             self._process_temp_volt_data()
         elif self.input_mode == "impedance":
+            if TYPE_CHECKING:
+                self.data = cast(Array, self.data)
             self.time = self.data[:, 0]
             self.impedance = self.data[:, 1]
             logger.info("taking impedance data directly from data array")
 
+        if TYPE_CHECKING:
+            # Successful ingest normally publishes both axes. Out-of-order
+            # direct calls keep their existing NumPy/Python error paths.
+            self.time = cast(Array, self.time)
+            self.impedance = cast(Array, self.impedance)
         self.log_time = np.log(self.time)
         if hasattr(self, "stored_early_zth"):
             current_early_zth = utl.get_early_zth(self)
-            self.impedance *= self.stored_early_zth / current_early_zth
+            # Integer impedance data reaches NumPy's in-place cast rules.
+            self.impedance *= self.stored_early_zth / current_early_zth  # type: ignore[arg-type]
 
     def _process_temp_volt_data(self):
+        # type: () -> None
         """Convert raw temperature/voltage traces into an impedance step.
 
         This path is used for lab data that already comes as temperature or
@@ -213,6 +315,8 @@ class StructureFunction(dbase.StructureParameters):
         if self.input_mode == "volt" and self.calib is None:
             raise ValueError("Calibration data is required for voltage conversion")
 
+        if TYPE_CHECKING:
+            self.data = cast(Array, self.data)
         if self.input_mode == "volt":
             self.voltage = self.data[:, 1]
             self.temp_raw = utl.volt_to_temp(
@@ -270,6 +374,7 @@ class StructureFunction(dbase.StructureParameters):
         )
 
     def make_z_t3ster(self):
+        # type: () -> None
         """Convert a T3Ster recording to temperature, then to Zth.
 
         Uses ``read_t3ster`` outputs plus the calibrated k-factor polynomial to
@@ -278,9 +383,17 @@ class StructureFunction(dbase.StructureParameters):
         drives deconvolution.
         """
 
+        if TYPE_CHECKING:
+            self.infile = cast(str, self.infile)
         with open(self.infile, encoding="utf-8") as f:
             self.read_t3ster(f)
 
+        if TYPE_CHECKING:
+            self.data = cast(Array, self.data)
+            self.t3_lsb = cast(float, self.t3_lsb)
+            self.t3_uref = cast(float, self.t3_uref)
+            self.t3_kfac = cast(Array, self.t3_kfac)
+            self.data_tco = cast(Array, self.data_tco)
         fnzi = utl.first_nonzero_index(self.data[:, 0])
         dig = self.data[fnzi:, 1]
         if self.kfac_fit_deg == 1:
@@ -301,6 +414,9 @@ class StructureFunction(dbase.StructureParameters):
 
         self.time_raw = self.data[fnzi:, 0] * 1e-6
 
+        if TYPE_CHECKING:
+            self.lower_fit_limit = cast(float, self.lower_fit_limit)
+            self.upper_fit_limit = cast(float, self.upper_fit_limit)
         self.lower_fit_index = np.searchsorted(self.time_raw, self.lower_fit_limit)
         self.upper_fit_index = np.searchsorted(self.time_raw, self.upper_fit_limit)
 
@@ -337,6 +453,7 @@ class StructureFunction(dbase.StructureParameters):
             )
 
     def make_z_volt(self):
+        # type: () -> None
         """Convert voltage-only datasets into Zth using the stored calibration.
 
         This predates the modern ``make_z`` dispatcher but remains useful for
@@ -348,6 +465,8 @@ class StructureFunction(dbase.StructureParameters):
                 "Calibration data is missing. Calibration data is needed for the conversion from voltage to temperature."
             )
 
+        if TYPE_CHECKING:
+            self.data = cast(Array, self.data)
         self.temperature = utl.volt_to_temp(
             self.data[:, 1], self.calib, self.kfac_fit_deg
         )
@@ -362,6 +481,7 @@ class StructureFunction(dbase.StructureParameters):
         self.time = self.data[1:, 0] - self.data[0, 0]
 
     def z_fit_deriv(self):
+        # type: () -> None
         """Smooth the impedance step and compute its logarithmic derivative.
 
         This wraps ``eng.derivative`` which performs adaptive windowed
@@ -371,14 +491,10 @@ class StructureFunction(dbase.StructureParameters):
         the heating/cooling direction was swapped or the data is degenerate.
         """
 
-        (
-            self.imp_smooth,
-            self.imp_deriv_interp,
-            self.log_time_interp,
-            self.imp_smooth_full,
-            self.log_time_pad,
-            self.log_time_delta,
-        ) = eng.derivative(
+        if TYPE_CHECKING:
+            self.impedance = cast(Array, self.impedance)
+            self.log_time = cast(Array, self.log_time)
+        result = differentiate(
             self.impedance,
             self.log_time,
             self.log_time_size,
@@ -392,6 +508,12 @@ class StructureFunction(dbase.StructureParameters):
             self.pad_factor_after,
         )
 
+        self.imp_smooth = result.smooth_impedance
+        self.imp_deriv_interp = result.log_derivative
+        self.log_time_interp = result.interpolated_log_time
+        self.imp_smooth_full = result.measured_grid_smooth_impedance
+        self.log_time_pad = result.padded_log_time
+        self.log_time_delta = result.log_time_step
         self.pad_time_size = np.size(self.log_time_pad)
 
         if not np.any(self.imp_deriv_interp):
@@ -402,6 +524,7 @@ class StructureFunction(dbase.StructureParameters):
         self._update_bz_curve()
 
     def _update_bz_curve(self):
+        # type: () -> None
         """Compute the B(z) signature as log of the derivative magnitude."""
 
         if self.imp_deriv_interp is None:
@@ -414,6 +537,7 @@ class StructureFunction(dbase.StructureParameters):
 
     @utl.timer_decorator
     def z_fit_lasso(self):
+        # type: () -> None
         """Recover the time-constant spectrum via non-negative LASSO.
 
         Unlike FFT/Bayesian paths this method works directly in the impedance
@@ -423,6 +547,12 @@ class StructureFunction(dbase.StructureParameters):
         spectrum.  The resulting ``time_spec`` feeds the same Foster/Cauer
         converters as every other deconvolution strategy.
         """
+        if TYPE_CHECKING:
+            self.impedance = cast(Array, self.impedance)
+            self.time = cast(Array, self.time)
+            self.log_time_pad = cast(Array, self.log_time_pad)
+            self.time_spec = cast(Array, self.time_spec)
+            self.log_time = cast(Array, self.log_time)
         if not np.any(self.impedance > 0):
             logger.error("z_fit_lasso: impedance must contain positive values")
             logger.error(f"Impedance: {self.impedance}")
@@ -469,6 +599,7 @@ class StructureFunction(dbase.StructureParameters):
             if debug_enabled:
                 logger.debug("Condition number of weighted phi: %.4e", np.linalg.cond(phi))
 
+        lasso: Lasso | LassoCV
         if hasattr(self, "lasso_cv_folds") and self.lasso_cv_folds > 1:
             logger.debug(
                 f"Performing Lasso with Cross-Validation (folds={self.lasso_cv_folds})..."
@@ -560,24 +691,33 @@ class StructureFunction(dbase.StructureParameters):
             self._update_bz_curve()
 
     def fft_signal(self):
+        # type: () -> None
         """Transform the impedance derivative into the frequency domain.
 
         Computes the FFT of ``imp_deriv_interp`` (the smoothed derivative) and
         stores the periodogram and frequency grid so that ``fft_time_spec`` can
         perform a frequency-domain deconvolution with the selected window.
         """
+        if TYPE_CHECKING:
+            self.imp_deriv_interp = cast(Array, self.imp_deriv_interp)
+            self.log_time_delta = cast(float, self.log_time_delta)
         self.fft_idi = fftpack.fft(self.imp_deriv_interp)
         self.fft_idi_pegrm = np.abs(self.fft_idi * self.log_time_delta) ** 2
 
         self.fft_freq = fftpack.fftfreq(self.pad_time_size, self.log_time_delta)
 
     def fft_weight(self):
+        # type: () -> None
         """FFT of the weighting kernel with alignment to the derivative grid.
 
         Rolls the analytical weight function so that zero time aligns with the
         FFT origin; this keeps ``fft_idi`` and ``fft_wgt`` on the same frequency
         grid before division and windowing.
         """
+        if TYPE_CHECKING:
+            self.log_time_pad = cast(Array, self.log_time_pad)
+            self.log_time_delta = cast(float, self.log_time_delta)
+            self.fft_freq = cast(Array, self.fft_freq)
         null_index = np.searchsorted(self.log_time_pad, 0.0)
 
         self.trans_weight = np.roll(utl.weight_z(self.log_time_pad), -null_index)
@@ -588,6 +728,7 @@ class StructureFunction(dbase.StructureParameters):
             raise ValueError("Frequency ranges do not match up, check fouriertransform")
 
     def fft_time_spec(self):
+        # type: () -> None
         """Divide spectrum by the kernel and apply the requested filter.
 
         After the derivative and kernel are in the frequency domain this step
@@ -596,6 +737,11 @@ class StructureFunction(dbase.StructureParameters):
         its cumulative sum.
         """
 
+        if TYPE_CHECKING:
+            self.fft_freq = cast(Array, self.fft_freq)
+            self.fft_idi = cast(ComplexArray, self.fft_idi)
+            self.fft_wgt = cast(ComplexArray, self.fft_wgt)
+            self.log_time_delta = cast(float, self.log_time_delta)
         self.current_filter = flt.give_current_filter(
             self.filter_name, self.fft_freq, self.filter_range, self.filter_parameter
         )
@@ -608,12 +754,17 @@ class StructureFunction(dbase.StructureParameters):
 
     @utl.timer_decorator
     def perform_bayesian_deconvolution(self):
+        # type: () -> None
         """Run the iterative Bayesian solver described in the theory chapter.
 
         Use the configured backend for the forward and adjoint products on
         the padded log-time grid. Integrate the resulting bin masses for the
         later network synthesis steps.
         """
+        if TYPE_CHECKING:
+            self.log_time_pad = cast(Array, self.log_time_pad)
+            self.imp_deriv_interp = cast(Array, self.imp_deriv_interp)
+            self.log_time_delta = cast(float, self.log_time_delta)
         self.time_spec = eng.solve_bayesian(
             self.log_time_pad, self.imp_deriv_interp, self.bay_steps, self.bay_solver
         )
@@ -624,6 +775,7 @@ class StructureFunction(dbase.StructureParameters):
 
 
     def foster_network(self):
+        # type: () -> None
         """Convert the time-constant spectrum into parallel Foster branches.
 
         Removes padded zeros, optionally oversamples the spectrum, culls tiny
@@ -632,8 +784,13 @@ class StructureFunction(dbase.StructureParameters):
         MPFR-based rational reconstruction and every Foster→Cauer converter.
         """
 
+        if TYPE_CHECKING:
+            self.log_time_pad = cast(Array, self.log_time_pad)
+            self.time_spec = cast(Array, self.time_spec)
         sample_count = len(self.log_time_pad)
         refined_count = round(sample_count * self.timespec_interpolate_factor)
+        int_log_time: Array
+        int_time_spec: Array
         if refined_count > sample_count:
             int_log_time = np.linspace(
                 self.log_time_pad[0], self.log_time_pad[-1], refined_count
@@ -663,6 +820,7 @@ class StructureFunction(dbase.StructureParameters):
         self.therm_capa_fost = np.exp(self.crop_log_time) / self.therm_resist_fost
 
     def mpfr_foster_impedance(self):
+        # type: () -> None
         """Lift the Foster ladder into arbitrary precision and build Z(s).
 
         Stores MPFR copies of the Foster elements and calls
@@ -679,6 +837,7 @@ class StructureFunction(dbase.StructureParameters):
         ) = mpu.build_mpfr_foster_impedance(self.therm_resist_fost, self.therm_capa_fost)
 
     def poly_long_div(self):
+        # type: () -> None
         """Classical Euclidean Foster→Cauer conversion with MPFR arithmetic."""
 
         self.cau_res, self.cau_cap = mpu.poly_long_division_to_cauer(
@@ -688,6 +847,7 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def boor_golub(self):
+        # type: () -> None
         """Execute the Boor–Golub continued-fraction algorithm in MPFR space."""
 
         if self.mpfr_resist_fost is None:
@@ -701,6 +861,7 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def j_fraction_methods(self):
+        # type: () -> None
         """Select between the Khatwani or Sobhy J-fraction routes to Cauer.
 
         Uses MPFR copies of the rational impedance, then either builds Markov
@@ -734,6 +895,7 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def lanczos(self):
+        # type: () -> None
         """Convert the Foster network to a Cauer ladder with Lanczos."""
 
         res, cap = eng.lanczos_inner(self.therm_capa_fost, self.therm_resist_fost)
@@ -744,6 +906,7 @@ class StructureFunction(dbase.StructureParameters):
         self._finalize_cauer()
 
     def _compute_diff_structure(self):
+        # type: () -> None
         """Derive the differential structure function, guarding zero slopes."""
 
         if len(self.int_cau_res) < 2:
@@ -759,6 +922,7 @@ class StructureFunction(dbase.StructureParameters):
         self.diff_struc[non_zero] = delta_cap[non_zero] / delta_res[non_zero]
 
     def _finalize_cauer(self):
+        # type: () -> None
         """Common post-processing after Cauer ladder generation."""
 
         if np.any(self.cau_res < 0.0) or np.any(self.cau_cap < 0.0):
