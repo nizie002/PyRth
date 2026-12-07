@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reuse a completed identification or optimization result for temperature prediction on multiple power profiles.
 - Add dense and observability-weighted passive ridge, covariance-aware LOWESS, integrated monotone splines and compact Foster step fits.
+- Add an offline standard-step benchmark with licensed measurements, synthetic controls and a trace gallery.
 - Document measured Foster-to-Cauer runtime, accuracy, and precision, with differential structure-function plots.
 - Optional direct RC-line step-response fitting with analytic sensitivities (`opt_method="trf"`). Set `opt_max_nfev` to control its residual-evaluation budget.
 
