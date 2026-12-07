@@ -10,8 +10,10 @@ each denominator gives the **J-fraction**, whose coefficients then give
 the resistances and capacities of the **Stieltjes (S-) fraction**.
 See the `2022 J-fraction paper <https://doi.org/10.1109/THERMINIC57263.2022.9950656>`_.
 
-Starting point: rational impedance
---------------------------------------
+.. _starting-point-rational-impedance:
+
+Writing the Foster impedance as a ratio of polynomials
+------------------------------------------------------
 Combining the Foster branches over a common denominator gives the
 driving-point impedance in rational form.
 
@@ -80,8 +82,10 @@ factor :math:`1/H_1` in its numerator.
    b_i&=-\frac{h_i}{H_i}.
    \end{aligned}
 
-From J– to S-fraction
-----------------------------
+.. _from-j-to-s-fraction:
+
+Turning J-fraction coefficients into physical ladder elements
+-------------------------------------------------------------
 The J-fraction :eq:`eq:j_fraction` must be rearranged into the *Stieltjes* or
 **S-fraction**
 
@@ -180,8 +184,10 @@ conductances yields :math:`R'_1=8/5` and :math:`R'_2=2/5` K/W. This
 is the same ladder obtained by long division, with a DC resistance of
 :math:`8/5+2/5=2` K/W.
 
-Algorithm outline
--------------------------
+.. _algorithm-outline:
+
+The conversion steps in order
+-----------------------------
 
 .. admonition:: J-fraction Algorithm for Foster-to-Cauer Conversion
 

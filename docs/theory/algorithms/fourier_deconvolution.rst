@@ -20,8 +20,10 @@ the transformed spectrum we want, and :math:`W` the kernel's scaling
 factor at each Fourier frequency. Those frequencies describe variation
 along *log time*.
 
-From convolution to division
-----------------------------
+.. _from-convolution-to-division:
+
+Why dividing by the kernel amplifies noise
+------------------------------------------
 
 The convolution that links the **log-time slope** :math:`h(z)=t\,dZ_\mathrm{th}/dt` to the
 *logarithmic time-constant spectrum* :math:`R(\zeta)`
@@ -103,10 +105,40 @@ Because the FFT assumes circular convolution, the sampled log-time slope is
 ``pad_factor_after`` (the defaults add about 1% at each end). Padding helps
 reduce wrap-around artefacts.
 
+Which kernel enters the division? On the padded log-time grid PyRth
+samples :math:`w_z(z)=\exp(z-e^z)`. It rolls this array so the first
+grid point at or above :math:`z=0` occupies slot zero, the slot for zero
+lag in a circular sum. If the grid lies entirely below zero, the roll is
+one complete turn. The transform is multiplied by the spacing
+:math:`\Delta z`. At zero Fourier frequency every phase equals one, so
+the divisor there is especially easy to check:
+
+.. math::
+
+   W(0)=\Delta z\sum_k w_z(z_k).
+
+This is the *sampled* area of the kernel. Its ideal value of one follows
+by integrating over the whole log-time axis. For example, an unpadded
+grid starting at :math:`10^{-4}` s with 250 log-time samples spaced
+:math:`\Delta z=\ln(100)/250` apart ends one spacing short of
+:math:`10^{-2}` s. It covers only the early tail of this kernel.
+Its sampled area is about 0.00976. Before the frequency window is
+applied, division multiplies the zero-frequency component of the slope
+by about 102. For a noiseless 1 K/W branch with :math:`\tau=1` ms,
+the sampled slope area on this grid is 0.90562 K/W. With a Hann window
+of unit gain at zero frequency the raw Fourier bin sum is 92.79 K/W.
+Summing the bins reads out exactly that zero-frequency component.
+This large error already follows from the kernel sampling on this
+short window. Padding or changing the grid changes the sampled kernel.
+The :ref:`Bayesian FFT <bayesian_fft_update>` constructs its kernel
+from sample-to-bin *lag differences* and uses it for two products.
+
 .. _nid_freq_windows:
 
-Frequency-domain windows
-------------------------
+.. _frequency-domain-windows:
+
+How a frequency window trades resolution for less noise
+-------------------------------------------------------
 Let the filtered spectrum be
 
 .. math::
@@ -193,8 +225,10 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
   * :math:`\mu`  – frequency magnitude at which the gain is one half,
   * :math:`\beta` – positive slope scale (small :math:`\beta` ⇒ sharper edge).
 
-The finite cosine windows
--------------------------
+.. _the-finite-cosine-windows:
+
+How the cosine windows taper to the cutoff
+------------------------------------------
 
 ``blackman_nuttall`` and ``blackman_harris`` also provide four-term
 tapers. To evaluate them, put :math:`d=|\Phi|/\Phi_{\rm edge}`, where

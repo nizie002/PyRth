@@ -32,10 +32,10 @@ a height of 0.20 in these normalized units. A larger penalty can therefore
 remove weak time scales completely. The full problem fits all columns
 together and converts the surviving heights back to K/W.
 
-Mathematical Formulation
-----------------------------
+.. _mathematical-formulation:
 
-**Formulation**
+How the positive LASSO penalty selects branch resistances
+---------------------------------------------------------
 
 Choose a fixed grid of trial time-constants
 :math:`\tau_j` (logarithmically spaced is typical).
@@ -102,7 +102,13 @@ it selects a ridge penalty from a noise estimate.
 With ``lasso_cv_folds > 1``, the solver holds out portions of the
 record, fits on the remaining readings, and selects the penalty with
 the lowest average validation squared error. The final fit uses the
-whole trace at the chosen penalty. With a fixed penalty, the value
+whole trace at the chosen penalty. In the adaptive route the initial
+Bayesian pass uses the whole trace once. Every fold therefore inherits
+penalty weights that already depend on its held-out readings. This
+score chooses the penalty for the second fit with those weights fixed.
+To measure prediction error of the complete two-pass procedure, set
+aside the test readings before estimating the initial spectrum or
+choosing the penalty. With a fixed penalty, the value
 comes directly from ``lasso_alpha``.
 
 **Practical Considerations**

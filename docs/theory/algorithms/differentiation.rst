@@ -1,7 +1,9 @@
 .. _nid_derivation:
 
-Differentiation
-=================
+.. _differentiation:
+
+Estimating the slope of a measured thermal step
+===============================================
 
 .. _why_differentiation_is_hard:
 
@@ -43,15 +45,17 @@ Both still require an informed choice of window length.
 
 .. _nid_lowess:
 
-Optimal regression filtering
-------------------------------------
+.. _optimal-regression-filtering:
+
+Choosing a local line width with LOWESS and SURE
+------------------------------------------------
 This section describes the legacy front end and its tuned preset. See
 :ref:`step_estimators` for direct fits and the other front ends. Both filters use **locally weighted scatterplot smoothing (LOWESS)**:
 fit a small neighborhood and move that neighborhood along the step. The
 window size is chosen using a score based on **Stein's unbiased risk
 estimate (SURE)**. The local fit gives both the level and the slope.
 
-**Basic idea**
+**From a noisy reading to a local slope**
 
 1. **Model** the samples
 

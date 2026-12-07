@@ -10,8 +10,10 @@ interlaced rows :math:`A` and :math:`B` whose first columns give
 
 Sobhy's method is faster than Khatwani's, but requires the same arbitrary-precision as polynomial long division.
 
-Initialisation
-------------------
+.. _initialisation:
+
+Starting the table with the impedance polynomials
+-------------------------------------------------
 Write again
 
 .. math:: 
@@ -57,8 +59,10 @@ Seed rows
    A_{0,j}=B_{0,j}= \beta_{N+1-j},\qquad
    A_{1,j}= \alpha_{N-j}.
 
-Iterative filling rule
---------------------------
+.. _iterative-filling-rule:
+
+How two rows determine the next row
+-----------------------------------
 
 Read each row as a polynomial with coefficients in descending order.
 When the current fraction is :math:`A_i(s)/A_{i-1}(s)`, its reciprocal
@@ -107,8 +111,10 @@ cancellation with the most recent rows:
 Proceed until every element needed for the first columns
 :math:`A_{i,1},\,B_{i,1}` (*i* = 1…*N*) has been computed.
 
-Extracting **H** and **h**
-------------------------------
+.. _extracting-h-and-h:
+
+Reading the continued-fraction coefficients from the table
+----------------------------------------------------------
 Simply
 
 .. math::

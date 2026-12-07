@@ -15,8 +15,10 @@ straight into the :math:`H_k,h_k` continued fraction (Equation :eq:`eq:simpler_f
 Khatwani's method requires arbitrary-precision floating-point arithmetic and for very large systems,
 precision limitations can become even more severe than in polynomial long division.
 
-Prerequisites
-----------------
+.. _prerequisites:
+
+Which impedance polynomials enter the calculation?
+--------------------------------------------------
 
 Start from the rational form (same as Equation :eq:`eq:rational_impedance` earlier)
 
@@ -27,8 +29,10 @@ Start from the rational form (same as Equation :eq:`eq:rational_impedance` earli
    \frac{\alpha_0+\alpha_1s+\dots+\alpha_{N-1}s^{N-1}}
         {\beta_0+\beta_1s+\dots+\beta_{N-1}s^{N-1}+\beta_N s^{N}} .
 
-Markov parameters
--------------------
+.. _markov-parameters:
+
+Getting the Markov parameters from the impedance at high frequency
+------------------------------------------------------------------
 
 Introduce a reciprocal variable :math:`u=1/s`. Large positive :math:`s`
 now corresponds to :math:`u` close to zero. The Markov parameters
@@ -114,8 +118,10 @@ through :math:`u^{2N}`. These are the required Markov parameters.
 The numerator starts with :math:`u`, so an inverse error starting at
 :math:`u^i` first affects the product at :math:`u^{i+1}`.
 
-Triangular calculation table
-----------------------------
+.. _triangular-calculation-table:
+
+Building the table that produces the fraction coefficients
+----------------------------------------------------------
 
 Each table row represents a power series
 :math:`P_i(u)=\sum_{j\ge 1}A_{i,j}u^{j-1}`. Start with

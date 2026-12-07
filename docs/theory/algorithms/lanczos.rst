@@ -1,7 +1,9 @@
 .. _nid_lanczos:
 
-Lanczos Method
-===============================
+.. _lanczos-method:
+
+Building a Cauer ladder with Lanczos
+====================================
 
 The Foster-to-Cauer methods of the previous chapters yield exact Cauer
 coefficients but can be slow and prone to round-off once the ladder grows
@@ -45,8 +47,10 @@ In the general iteration below, :math:`\beta_0^2` is that sum of reciprocal
 capacities. Subsequent steps rearrange the network equations so that each
 new node couples only to its neighbors.
 
-Foster Network as Differential-Equation
--------------------------------------------------
+.. _foster-network-as-differential-equation:
+
+Writing the heat balance for each Foster branch
+-----------------------------------------------
 
 Use the electrical analogy: current :math:`I(t)` stands for heating power,
 and the voltage drop :math:`u_i(t)` across a branch stands for its
@@ -108,10 +112,12 @@ recovers the weighted-coordinate iteration below. See the
 for this recurrence.
 
 
-Lanczos in a Nutshell
--------------------------
+.. _lanczos-in-a-nutshell:
+
+How each new direction gives two Lanczos coefficients
+-----------------------------------------------------
 * Project the diagonal pair :math:`(\mathbf C,\mathbf K)` onto a Krylov
-  sub-space that is orthogonal with respect to the
+  subspace using basis vectors that are mutually orthogonal under the
   :math:`\mathbf C`-weighted inner product.
 * The projection produces recurrence coefficients for a *tridiagonal*
   matrix :math:`\mathbf T`. A separate extraction recurrence maps them to
@@ -136,8 +142,10 @@ where
   contains the physical branch drops at time :math:`t`.
 * :math:`\mathbf r_k` – the residual used to build the next vector.
 
-Algorithm
-----------------------
+.. _algorithm:
+
+Computing the next direction in the classical recurrence
+--------------------------------------------------------
 
 .. admonition:: Lanczos Iteration for Foster-to-Cauer Conversion
 
@@ -160,8 +168,10 @@ Algorithm
 
     #. **end while**
 
-Mapping to Cauer Elements
------------------------------
+.. _mapping-to-cauer-elements:
+
+How the coefficients give ladder resistances and capacitances
+-------------------------------------------------------------
 Let :math:`r_k = 1/R'_k` and :math:`c_k = C'_k`.
 
 First pair
@@ -198,6 +208,51 @@ so the final resistance is :math:`2/5` K/W. These recurrences are
 :ref:`the J-fraction identities <J-fraction>` with
 :math:`a_1^2=\beta_0^2`, :math:`b_k=\alpha_k`, and
 :math:`a_{k+1}^2=\beta_k^2`.
+
+.. _lanczos_reorthogonalization:
+
+What does reorthogonalization correct?
+--------------------------------------
+
+In the classical recurrence, each new basis vector should point in a
+direction the previous vectors do not cover. Here two directions are
+orthogonal when their capacitance-weighted dot product is zero:
+
+.. math::
+
+   \langle u,v\rangle_C=u^\top C v=\sum_i C_i u_i v_i.
+
+Take the two vectors from the worked ladder above. Their overlap is
+:math:`(\sqrt{3}/2)(-1/2)+3(\sqrt{3}/6)(1/2)=0`. Suppose a computed
+second vector contains a little of the first,
+:math:`w=u_2+0.01u_1`. The 0.01 is deliberately large enough to see.
+Since :math:`\langle u_1,u_1\rangle_C=1`, its overlap with the first
+vector is exactly 0.01. Subtract that much of the first vector and the
+unwanted component disappears:
+
+.. math::
+
+   w-\langle u_1,w\rangle_C\,u_1=(u_2+0.01u_1)-0.01u_1=u_2.
+
+Why repeat this subtraction in a longer calculation? Roundoff can leave
+a component along an older vector that the three-term recurrence no
+longer visits. Dividing a small residual by its length can magnify that
+component. In **full reorthogonalization**, keep all previous basis
+vectors. For each one, subtract its weighted overlap with the current
+residual. At the end of the sweep compute :math:`\beta_k` as the
+weighted length of the corrected residual. If that length is positive,
+divide by it to get the next unit vector. Revisiting an old
+direction can otherwise make an already resolved rate appear again.
+A full sweep requires access to the saved vectors. For the numerical
+analysis, see Horst Simon's `analysis of Lanczos reorthogonalization
+<https://doi.org/10.1016/0024-3795(84)90025-9>`_.
+
+What does PyRth do when you select ``struc_method="lanczos"``? It
+rotates a square-root factor as each Foster pole is added. Only the
+entries on two adjacent diagonals need to be kept. The following
+derivation shows why these rotations preserve the terminal impedance.
+The production converter has no explicit basis to reorthogonalize and no
+reorthogonalization setting.
 
 Why the square-root backend gives the same ladder
 -------------------------------------------------

@@ -134,8 +134,10 @@ For an infinite line, injecting a total charge :math:`Q` at :math:`x=0` gives
 identical in shape to a thermal **Green’s function**.
 
 
-Non-Uniform RC Line ⇔ Structure Function
-------------------------------------------------
+.. _non-uniform-rc-line-structure-function:
+
+Reading a change in the heat path from the structure function
+-------------------------------------------------------------
 Real devices do *not* possess constant material properties; both resistance
 density :math:`r(x)` and capacitance density :math:`c(x)` vary along the
 heat path.  Define the *cumulative* quantities

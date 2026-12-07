@@ -33,8 +33,10 @@ response used for temperature prediction.
 
 .. _dense_ridge_fit:
 
-Dense passive ridge
--------------------
+.. _dense-passive-ridge:
+
+Fitting positive resistances on a fixed grid with ridge
+-------------------------------------------------------
 
 Suppose the time constants are fixed. At each measured time we can calculate
 the fraction completed by every candidate branch. Put these fractions in
@@ -165,8 +167,10 @@ nonnegative optimization still acts on the same resistance coefficients.
 
 .. _compact_foster_fit:
 
-Compact Foster fitting
-----------------------
+.. _compact-foster-fitting:
+
+Fitting a few Foster branches with movable time constants
+---------------------------------------------------------
 
 Suppose we want a network small enough to put into a circuit simulator.
 Two branches require four numbers, one height and one time constant per
@@ -242,6 +246,13 @@ the columns to the differentiated condition above. On an exact fit
 :math:`E=0`, so that correction vanishes. This calculation describes a
 small change for which the same heights remain free and the rank stays fixed.
 
+What if branch :math:`j` is at a bound? While it stays at zero height,
+moving its time constant changes no sample. At the upper bound its height
+stays fixed but its column still changes shape. The other free heights
+can absorb the part of :math:`D_j R_j` along their columns, leaving
+:math:`(I-A_F A_F^+)D_jR_j`. The last term in the free-branch formula
+drops out because column :math:`j` is absent from :math:`A_F`.
+
 One evenly spaced start and two deterministic stratified starts share a
 budget of 180 residual evaluations, including refinement of the best start.
 Inactive branches are removed before Cauer conversion. The returned model reports
@@ -250,8 +261,10 @@ Inactive branches are removed before Cauer conversion. The returned model report
 
 .. _covariance_lowess_fit:
 
-Covariance-aware LOWESS
------------------------
+.. _covariance-aware-lowess:
+
+Smoothing readings whose noise is correlated
+--------------------------------------------
 
 A local slope uses several nearby samples. If the instrument reads high
 twice in a row, those two readings can carry much the same error.
@@ -344,8 +357,10 @@ of the slope on its padded uniform grid.
 
 .. _monotone_spline_fit:
 
-Integrated monotone spline
---------------------------
+.. _integrated-monotone-spline:
+
+Fitting a rising step by integrating a nonnegative spline
+---------------------------------------------------------
 
 Here we build a rising curve by choosing its slope first. Over a short
 interval, the rise is its average slope times the interval width. On the
@@ -383,8 +398,10 @@ physical network.
 
 .. _ridge_penalty_selection:
 
-Automatic penalty selection
----------------------------
+.. _automatic-penalty-selection:
+
+How ridge chooses a penalty from the measured noise
+---------------------------------------------------
 
 How can the fit estimate noise from one trace? Take three samples equally
 spaced in log time, for instance at 1, 2 and 4 s. If the end values are
@@ -441,8 +458,10 @@ are diagnostics. The penalty rule uses the noise proxy alone.
 
 .. _adaptive_ridge_evaluation:
 
-Adaptive ridge evaluation
--------------------------
+.. _adaptive-ridge-evaluation:
+
+How the automatic ridge penalty performed on known networks
+-----------------------------------------------------------
 
 On 64 synthetic reference networks, the benchmark compared the default with
 fixed penalties of 0.002 and 0.006 across two time grids and four noise
@@ -462,8 +481,10 @@ log capacitance along the resistance axis. The lighter fixed penalty had
 the lowest pooled mean on this panel. The :ref:`measured benchmark
 <public_standard_step_benchmark>` tests step prediction in withheld bands.
 
-Explicit LOWESS/SURE
---------------------
+.. _explicit-lowess-sure:
+
+When to select the tuned LOWESS/SURE derivative
+-----------------------------------------------
 
 Use ``derivative_method="tuned_lowess_sure"`` for the repaired
 first-order LOWESS/SURE window selector. It uses half-span bounds of 0.35--3.0 natural-log units

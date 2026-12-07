@@ -24,7 +24,7 @@ fractions that predicted the samples. Its update factor is
 :math:`0.25(1.2)+0.75(0.8)=0.9`. Multiplying the old bin values by
 these factors gives 1.1 and 0.9. The next early prediction is
 :math:`0.75(1.1)+0.25(0.9)=1.05`, closer to 1.2. Repeating this operation
-gives the Richardson-Lucy iteration below. With real data, later updates
+gives the Richardson-Lucy iteration for this two-bin example. With real data, later updates
 can also fit fluctuations in the estimated slope.
 
 This is the nonnegative Bayesian deconvolution described by Kennett
@@ -66,8 +66,9 @@ one. After the last update, PyRth multiplies each fitted density by
 At a particular sample :math:`k`, a candidate bin :math:`i` predicts
 a contribution :math:`W_{ki}r_i`. Add the contributions to get the predicted
 total :math:`h_k^{(n)}=\sum_j W_{kj}r_j^{(n)}` at iteration :math:`n`.
-Dividing one contribution by this total gives the fraction attributable
-to that bin:
+Imagine choosing one small portion of this predicted signal at sample
+:math:`k`. The chance that it came from bin :math:`i` is that bin's
+contribution divided by the sum of all the contributions at the sample:
 
 .. math::
 
@@ -78,7 +79,13 @@ bin :math:`i` given sample :math:`k`. Allocate that same share of the
 **observed** value :math:`h_k` to the bin. Summing these allocations over
 samples gives :math:`r_i^{(n+1)}=\sum_k q_{ik}h_k`. Substitute the
 fraction above and take the old bin value outside the sum to obtain the
-update below.
+update below. This is the allocation in equations (1.88)--(1.92) of
+Ziegeler's dissertation (Section 1.6.2). The shares sum to one *across bins
+at a given sample*. A different sum, :math:`\sum_k W_{ki}`, adds
+*across samples for one bin*. It gives the total predicted slope on
+this grid per unit of density in bin :math:`i`. This sum uses PyRth's
+common scale :math:`1/S` and can exceed one. It approximates the fraction
+of a unit-area kernel inside the window when :math:`1/S\approx\Delta z`.
 
 PyRth starts the estimate from the observed nonnegative log-time slope
 and applies this multiplicative update:
@@ -163,6 +170,23 @@ To check the first bin's correction, follow the **first column**:
 \approx0.68251`. Reading across the first row again would give a
 different answer. The kernel is asymmetric.
 
+**Would an exact prediction stay put?** Imagine testing the same trial
+density :math:`r=(1,2,1)` against observations that equal its prediction
+:math:`Wr`. Every observed-to-predicted ratio would be one. The return
+sum for each bin would then just add the entries in its column:
+
+.. math::
+
+   d_k=1,\qquad c_j=\sum_k W_{kj},\qquad
+   r^\mathrm{new}\approx(1\times0.68814,\;2\times1,\;1\times0.92372).
+
+The middle bin keeps its height. The two edge bins lose height because
+less of their shifted kernel is represented on this grid. PyRth allocates
+the slope observed inside the window. A sensitivity-normalized
+Richardson-Lucy update would divide each correction by that bin's column
+sum and would leave this exact prediction unchanged. This distinction
+already appears in the dense matrix, before taking any Fourier transform.
+
 **How can an FFT give those same numbers?** On this uniform grid the
 five diagonals contain only five distinct weights. Write
 :math:`k_\ell=w_z(\ell\,\Delta z)/S`. Moving along a diagonal moves
@@ -200,15 +224,40 @@ In its transform substitute :math:`\ell=(k-j)\bmod L`. Because
    =\left(\sum_\ell b_\ell\omega^{m\ell}\right)
     \left(\sum_j v_j\omega^{mj}\right)=\widehat b_m\widehat v_m.
 
-An inverse transform returns the weighted sums to the sample grid.
+The inverse transform uses the opposite phase and divides by :math:`L`.
+Why does this recover the value at position :math:`k`? A term originally
+at position :math:`j` contributes a factor
+:math:`L^{-1}\sum_{m=0}^{L-1}\omega^{m(j-k)}`. If :math:`j=k`, every
+term is one. At any other position the phases make complete turns around
+the circle and their sum is zero. To check the cancellation, call the
+phase step :math:`\eta=\omega^{j-k}`. Multiplying
+:math:`1+\eta+\cdots+\eta^{L-1}` by :math:`1-\eta` leaves
+:math:`1-\eta^L=0`. Since :math:`\eta\ne1` at these other positions,
+the sum itself must be zero. Only the term at :math:`k` survives.
+This recovers the circular sum above.
 For the reverse sum each lag changes sign because
 :math:`(W^T)_{jk}=W_{kj}`.
 Reversing the lags of a real kernel takes the **complex conjugate** of
 its transform: replacing :math:`\ell` by :math:`-\ell` changes
 :math:`\omega^{m\ell}` to its complex conjugate while :math:`b_\ell`
 remains real. This changes the sign of the imaginary part and gives
-the transformed kernel for the return trip. Here is the full update for
-the example, using only NumPy:
+the transformed kernel for the return trip.
+
+**Why can we discard the last two positions on the return trip too?**
+Take the correction for bin zero. The first column above asks for
+:math:`k_0d_0+k_1d_1+k_2d_2`. On the five-position circle, the reversed
+kernel is :math:`(k_0,k_{-1},k_{-2},k_2,k_1)`. Pad the *three observed
+ratios* to :math:`(d_0,d_1,d_2,0,0)`. Reading slots 0, 4 and 3 of the
+reversed kernel gives exactly that first-column sum. Positions 1 and 2
+give the sums for the other two bins. The final two positions represent
+no fitted bins. Taking ratios at the padded positions would give those
+positions a role as observations.
+
+Here is the full update for the example, using only NumPy. In
+``apply``, ``rfft(..., n=length)`` supplies the trailing zeros and
+``[:size]`` keeps the three requested sums. ``rfft`` stores only the
+independent frequencies of a real sequence. The omitted frequencies
+are their complex conjugates, which ``irfft`` supplies on the way back:
 
 .. code-block:: python
 

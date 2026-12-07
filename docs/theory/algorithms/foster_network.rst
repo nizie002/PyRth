@@ -29,7 +29,9 @@ In symbols, with :math:`t_0=1\,\mathrm{s}` and
 
 The Bayesian path has already applied the bin width when it stores
 ``time_spec``. A stored entry of 1 K/W therefore supplies a 1 K/W
-branch. See :ref:`nid_bayes_deconv` for the normalization.
+branch. After any configured spectrum interpolation, PyRth keeps bin
+resistances of at least :math:`10^{-10}` K/W when building the network.
+See :ref:`nid_bayes_deconv` for the normalization.
 
 **Piece-wise construction of the impedance**
 
@@ -75,8 +77,15 @@ the pole–zero representation (§“Lumped element RC lines”).  Adding anothe
 
 **Pole–zero representation**
 
-After summing the parallel branches (Equation :eq:`foster_sum`) the overall
-impedance can also be written in *pole–zero* form
+First combine any branches with exactly the same time constant. Their
+denominators are identical, so their resistances add. Two 1 K/W branches
+with :math:`\tau=1` s give :math:`1/(1+s)+1/(1+s)=2/(1+s)` when
+:math:`s` is expressed in inverse seconds. There is one pole and no
+finite zero. Let :math:`n` now count the distinct time constants with
+positive resistance. Bringing the sum in :eq:`foster_sum` to a common
+denominator gives :math:`n` linear factors below. Each numerator term
+contains the other :math:`n-1` factors. Their leading coefficients are
+positive, so the numerator has degree :math:`n-1`. Factoring it gives
 
 .. math::
 
@@ -104,8 +113,12 @@ impedance can also be written in *pole–zero* form
 
 * **Zeros**  
   The finite zeros :math:`-\sigma_{z,k}` lie between adjacent distinct poles and
-  arise automatically from the summation of terms in
-  Equation :eq:`foster_sum`.  Pole–zero interlacing guarantees that
+  can be located directly from the sum in :eq:`foster_sum`. Between two
+  poles on the real axis each term has a negative slope,
+  :math:`-R_i\tau_i/(1+s\tau_i)^2`. Starting just to the right of one
+  pole, the sum falls from positive infinity to negative infinity just
+  to the left of the next. It crosses zero exactly once there. With
+  positive branch resistances the resulting
   :math:`Z(s)` is a **positive-real** function, hence physically admissible
   for a passive one-port.
 

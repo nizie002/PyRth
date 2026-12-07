@@ -1,7 +1,9 @@
 .. _optimization_techniques:
 
-Optimization Techniques
-=======================
+.. _optimization-techniques:
+
+Simulating and fitting distributed thermal RC lines
+===================================================
 
 Network identification by deconvolution (NID) normally concludes once
 the Foster ladder (see :ref:`nid_foster_network`) has been converted to a
@@ -59,7 +61,17 @@ The last equation has exponential solutions with rates
 exponent is :math:`\gamma_i=\ell_i\sqrt{s r_i c_i}=\sqrt{sR_i C_i}`.
 The temperature-to-heat-flow ratio for a decaying exponential is the
 characteristic impedance :math:`Z_{0,i}=R_i/\gamma_i`. Combining
-both exponentials gives the two endpoint relations
+both exponentials gives a convenient way to work backwards from the
+load. Write :math:`u=\ell_i-x` for distance from the far end and
+:math:`a=\sqrt{s r_i c_i}`. At :math:`u=0` the temperature is
+:math:`\Theta_L` and :math:`d\Theta/du=r_iQ_L`, where :math:`Q_L`
+is the heat flow there. The function
+:math:`\Theta(u)=\Theta_L\cosh(au)+(r_i/a)Q_L\sinh(au)` satisfies both
+conditions: at zero, the hyperbolic cosine is one and the sine is zero.
+Differentiate this expression and divide by :math:`r_i` to get the heat
+flow. At the source :math:`u=\ell_i`, so :math:`au=\gamma_i` and
+:math:`r_i/a=Z_{0,i}`. Written with the original :math:`x` coordinate,
+the two endpoint values are
 
 .. math::
 
@@ -90,7 +102,11 @@ Its inverse transform gives the early response
 used in :ref:`nid_input_calibration`.
 Ziegeler derives the loaded-line recursion and its inverse use in
 *Thermal Equivalence Networks for Analysis of Transient Thermography*
-(2022), sections 1.3.2 and 1.6.4.
+(2022). Equation (2.11) on p. 57 is the form implemented here.
+When comparing the earlier general transmission-line formula (1.44)
+on p. 34, note its conjugated characteristic impedance. For the
+thermal Laplace balances above the same :math:`Z_{0,i}` appears
+throughout, as in (2.11).
 
 PyRth evaluates :math:`Z(s)` just below the negative real axis, as in
 :ref:`nid_alternative_route`. For each logarithmic time-constant bin it
@@ -112,8 +128,10 @@ simulated curve. The theoretical workflow and the Powell and COBYLA
 fits share this simulation path.
 
 
-Three-Stage Pipeline
---------------------
+.. _three-stage-pipeline:
+
+Starting from a network, simplifying it and fitting the step
+------------------------------------------------------------
 
 The optimisation workflow is split into three consecutive stages:
 
@@ -149,8 +167,10 @@ All three steps are driven automatically by
 ``TransientOptimizer``.
 
 
-Structure Simplification Objective
-----------------------------------
+.. _structure-simplification-objective:
+
+How well do a few sections reproduce the structure function?
+------------------------------------------------------------
 
 The simplification step compares the logarithmic capacitance of the
 conventional structure to that of the simplified one.  The objective
@@ -175,8 +195,10 @@ constant to these log slopes, so :math:`\ln k` is their sample mean.
 
 .. _impedance_fit_optimizers:
 
-Impedance-fitting objective
----------------------------
+.. _impedance-fitting-objective:
+
+How PyRth scores the difference from the measured step
+------------------------------------------------------
 Once a simplified structure function exists, the optimiser searches for
 the best fit to the measured impedance over the selected log-time window.
 The score is
@@ -219,9 +241,26 @@ transform :math:`1/s`, so the step response is the inverse transform of
 so the integral can be approximated with a short weighted sum. At time
 :math:`t`, PyRth evaluates the RC-line recursion at 16 nodes
 :math:`s_j=\lambda_j/t`, where the dimensionless :math:`\lambda_j` and
-quadrature weights are fixed. Inverting :math:`Z(s)` instead gives the
-impulse response, and multiplying by :math:`t` gives the returned
-log-time derivative. The reported spectrum still uses ``theo_delta`` and
+quadrature weights are fixed.
+
+Why can the same nodes give the step and its log-time slope? In the
+inverse integral put :math:`s=\lambda/t`. Then :math:`e^{st}=e^\lambda`
+at every time and :math:`ds=d\lambda/t`. For the step, the factor
+:math:`1/s=t/\lambda` cancels the :math:`1/t` in :math:`ds`. For
+the impulse response we invert :math:`Z(s)` alone. Multiplying that
+response by :math:`t` converts it to the log-time slope and cancels
+the same :math:`1/t`. The two integrands, including their differentials,
+are therefore
+
+.. math::
+
+   \text{step:}\quad e^\lambda Z(\lambda/t)\,\frac{d\lambda}{\lambda},
+   \qquad
+   \text{log-time slope:}\quad e^\lambda Z(\lambda/t)\,d\lambda.
+
+The contour and its common prefactor are the same in both integrals.
+At each node, multiplying the step contribution by :math:`\lambda_j`
+gives its log-slope contribution. The reported spectrum still uses ``theo_delta`` and
 ``theo_time_size``. These settings can change how well that spectrum
 reconvolves to the direct response.
 
@@ -295,8 +334,10 @@ contribute to the aggregate. Check the warnings when interpreting the bands.
 
 .. _bootstrap_uncertainty:
 
-Bootstrap variability
----------------------
+.. _bootstrap-variability:
+
+How much do the fitted results change when the noise changes?
+-------------------------------------------------------------
 ``Evaluation.bootstrap_module`` generates ``repetitions`` impedance
 traces and refits the chosen estimator on each one. Set ``evaluation_type``
 to ``"bootstrap_standard"`` to repeat identification or
@@ -314,7 +355,8 @@ and stays fixed for the replica fits.
   spline use the residual standard deviation. The legacy route estimates
   a Gaussian width by fitting the residual histogram. For example, a
   noise width of 0.01 K/W around a fitted value of 1 K/W gives a replica
-  input of 0.98 K/W when the draw is :math:`-2\sigma`.
+  input of :math:`1+0.01(-2)=0.98` K/W when the dimensionless draw is
+  :math:`\epsilon_{bi}=-2`.
 * ``bootstrap_mode="from_theo"`` starts with the
   :ref:`simulated step <theoretical_rc_line>` and sets :math:`\sigma` to
   its last impedance value divided by ``signal_to_noise_ratio``. A last

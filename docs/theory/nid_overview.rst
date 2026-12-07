@@ -267,8 +267,10 @@ From spectrum to RC network
 
 .. _nid_alternative_route:
 
-Inverse route starting from :math:`Z(s)`
------------------------------------------------
+.. _inverse-route-starting-from-z-s:
+
+Recovering the time-constant spectrum from a known impedance
+------------------------------------------------------------
 Suppose the starting point is a known network impedance. For one branch,
 :math:`Z(s)=R/(1+s\tau)` has a pole where :math:`s=-1/\tau`. We would
 like to sweep a range of rates and see a peak at that location. Directly
@@ -286,12 +288,33 @@ Instead evaluate just **below** that axis. For a small positive angle
 Here :math:`\mathrm{i}^2=-1` and :math:`\operatorname{Im}` picks out
 the imaginary part. At the branch's own rate :math:`q=1/\tau` the
 denominator is :math:`1-\cos\delta-\mathrm{i}\sin\delta`. Its reciprocal
-has a positive imaginary part, giving a peak. A smaller angle makes this
-peak taller and narrower. As :math:`\delta` tends to zero, its *area*
-over any fixed log-time-constant interval containing the pole in its
-interior tends to :math:`R`. This is the sense in which the spectrum of
-an ideal branch is a Dirac peak. For a finite angle the sweep gives a
-broadened spectrum.
+has a positive imaginary part, giving a peak. To see why the factor :math:`1/\pi` gives the right resistance,
+measure distance from the center by :math:`u=\zeta-\ln(\tau/t_0)`.
+Then :math:`a=q\tau=e^{-u}`. Multiply the numerator and denominator of
+:math:`R/(1-a\cos\delta-\mathrm{i}a\sin\delta)` by the complex
+conjugate of the denominator. The imaginary part becomes
+
+.. math::
+
+   \operatorname{Im} Z(s_\delta)=
+     \frac{R a\sin\delta}{(1-a)^2+2a(1-\cos\delta)}.
+
+Near the pole :math:`a\approx1-u`, and for small angles
+:math:`\sin\delta\approx\delta` and :math:`1-\cos\delta\approx\delta^2/2`.
+The peak therefore has the local shape :math:`R\delta/(u^2+\delta^2)`.
+Halving the angle roughly doubles its height and halves its width.
+To find its limiting area inside an interval spanning the pole, put
+:math:`v=u/\delta` so :math:`du=\delta\,dv`. As the angle shrinks the
+scaled interval extends to both infinities. Its area approaches
+
+.. math::
+
+   R\int_{-\infty}^{\infty}\frac{dv}{1+v^2}
+   =R[\arctan v]_{-\infty}^{\infty}=\pi R.
+
+Dividing by :math:`\pi` leaves the branch resistance :math:`R`. A
+finite angle still spreads the peak over nearby time constants. This is
+the tilted-axis calculation in dissertation equations (1.76)--(1.77).
 
 .. _nid_structure_functions:
 
