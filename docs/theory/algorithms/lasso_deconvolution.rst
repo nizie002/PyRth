@@ -1,25 +1,36 @@
 LASSO Deconvolution
 ======================
 
-LASSO (Least-Absolute-Shrinkage-and-Selection-Operator) Deconvolution is a regularization-based approach in PyRth for calculating the time constant spectrum that promotes sparsity in the solution.
+Each candidate time constant supplies a curve of known shape. We want
+to choose how much of each curve to include so that their sum follows
+the measured step. A height of zero drops a candidate from the network.
+LASSO makes zero a possible optimum even when a very small positive
+height would reduce the prediction error.
 
-While FFT and Bayesian techniques work directly on the
-*impulse* response, **LASSO deconvolution**
-solves the problem **in the impedance domain**.  
-It casts the recovery of the time-constant spectrum as an
-:math:`\ell_1`-regularised *least-squares* optimisation that
-favours spectra with a small number of active time constants.
+**How can the best height be zero?** Consider a single column of predicted
+samples, :math:`a`, scaled so that :math:`\sum_i a_i^2=1`, and a single
+nonnegative height :math:`r`. Write :math:`y_i` for the data left to fit
+after subtracting any other candidate curves. In this example the cost is
 
-**Motivation**
+.. math::
 
-Traditional methods require differentiation of the step response, amplifying
-noise and forcing a bias–variance trade-off, while FFT filtering spreads energy
-across neighbouring bins and Bayesian deconvolution can converge to broad distributions under noisy data.
+   \frac{1}{2n}\sum_i(y_i-a_i r)^2+\alpha r.
 
-LASSO deconvolution works directly in the impedance domain without numerical
-differentiation, thus avoiding noise amplification and derivative bias. It also
-explicitly drives small coefficients to **exactly zero**, isolating dominant
-peaks and yielding a compact Foster network.
+The first term decreases if the column explains part of the remaining
+signal. Every extra unit of height also adds :math:`\alpha` to the cost.
+Expand the square and differentiate with respect to :math:`r`. The slope
+of the cost is :math:`(r-\sum_i a_i y_i)/n+\alpha`. Equating it to zero
+gives the unconstrained height. Enforcing the lower bound gives
+
+.. math::
+
+   r=\max\left(0,\ \sum_i a_i y_i-n\alpha\right).
+
+For instance, if :math:`n\alpha=0.10`, a column with a score
+:math:`\sum_i a_i y_i=0.08` receives zero height. A score of 0.30 gives
+a height of 0.20 in these normalized units. A larger penalty can therefore
+remove weak time scales completely. The full problem fits all columns
+together and converts the surviving heights back to K/W.
 
 Mathematical Formulation
 ----------------------------

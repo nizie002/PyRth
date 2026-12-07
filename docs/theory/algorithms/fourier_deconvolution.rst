@@ -3,8 +3,26 @@ Fourier Deconvolution
 
 .. _nid_fft_deconv:
 
-Problem description
----------------------
+Recovering a feature that the thermal response has weakened
+-----------------------------------------------------------
+
+A single sharp peak in the time-constant spectrum produces a broad hump
+in the log-time slope. Several nearby peaks can merge into one hump.
+The Fourier transform describes that slope by patterns of different widths
+on the log-time axis. Convolution with the thermal response kernel scales
+each Fourier component by a known factor. If the factor is 0.1 and the
+observed component is 0.03, undoing the scaling gives :math:`0.03/0.1=0.3`.
+An observation error of 0.01 then becomes an error of 0.1. The very
+operation that restores a weak feature also magnifies its noise.
+
+In the equations below, :math:`H` is the transformed slope, :math:`V`
+the transformed spectrum we want, and :math:`W` the kernel's scaling
+factor at each Fourier frequency. Those frequencies describe variation
+along *log time*.
+
+From convolution to division
+----------------------------
+
 The convolution that links the **impulse response** :math:`h(z)` to the
 *logarithmic time-constant spectrum* :math:`R(\zeta)`
 
@@ -51,10 +69,11 @@ Division by :math:`W(\Phi)` therefore yields
    \;+\;
    \frac{N(\Phi)}{W(\Phi)}.
 
-Whenever :math:`|W(\Phi)|` approaches zero the noise term explodes; **high-
-frequency whitening** is unavoidable.  Practical NID hence applies a
-frequency-domain *window* that suppresses harmful bands before the inverse
-FFT reconstructs :math:`R(\zeta)`.
+A small :math:`|W(\Phi)|` makes the last term large. PyRth applies a
+frequency-domain *window* to attenuate such components. A stronger cutoff
+suppresses more noise and can also remove detail needed to separate nearby
+time constants. The inverse Fourier transform then returns the spectrum
+on the log-time-constant axis.
 
 **Padding**
 

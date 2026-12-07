@@ -2,9 +2,17 @@
 
 From Spectrum to Foster Network
 ===============================
-Once the logarithmic time-constant spectrum :math:`R(\zeta)`
-is known (via Fourier, Bayesian or LASSO deconvolution) the *first* physical
-network we construct is the **Foster ladder**.  
+How high does each part of the step eventually rise, and how quickly does
+it get there? A Foster branch describes both. Its resistance
+:math:`R_i` is the final height in K/W. Its time constant
+:math:`\tau_i=R_i C_i` fixes the rate of the rise. Once these are known,
+division gives :math:`C_i=\tau_i/R_i`. For instance, a 1 K/W branch
+with a time constant of 3 s has a capacitance of 3 J/K. See the
+:ref:`two-branch example <two_branch_step>` for the resulting step.
+
+Direct fits already supply these branch resistances. A spectrum expressed
+as a *density* gives resistance per unit of log time constant, so its
+height must be multiplied by its bin width to obtain a branch resistance.
 
 **Discrete Foster elements**
 
@@ -62,8 +70,7 @@ Foster ladder is the *sum* of the individual impedances:
    Z(s)=\sum_{i=1}^{n}\frac{R_i}{1+R_iC_i s}.
 
 Equation :eq:`foster_sum` is simply the partial-fraction form produced by
-the pole–zero representation (§“Lumped element RC lines”).  Building
-:math:`Z(s)` “piece by piece” is therefore trivial:
+the pole–zero representation (§“Lumped element RC lines”).  Adding another branch adds one term to the running impedance sum.
 
 #. start with :math:`Z^{(1)}(s)=Z_1(s)`;
 #. for *k* = 2 … *n*: :math:`Z^{(k)}(s)=Z^{(k-1)}(s)+Z_k(s)`.

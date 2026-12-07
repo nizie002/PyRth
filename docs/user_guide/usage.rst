@@ -32,6 +32,10 @@ PyRth offers several evaluation methods to process thermal transient data. The m
 Choosing a step estimator
 -------------------------
 
+For a first look at the mathematics, :ref:`two_branch_step` follows two
+time constants from a heating step to a fitted curve. :ref:`step_estimators`
+uses those same numbers to explain what the standard fit minimizes.
+
 ``Evaluation.standard_module`` defaults to ``deconv_mode="auto"``. It fits
 dense passive ridge on both regular and thin log-time grids, choosing
 penalty 0.002 or 0.006 from the observed noise proxy. Set

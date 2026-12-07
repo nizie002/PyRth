@@ -3,36 +3,83 @@
 Estimating a thermal step and its derivative
 ============================================
 
-For positive native times :math:`t_i`, write :math:`x=\ln t`. A passive
-Foster model with positive time constants :math:`\tau_j` and nonnegative
-thermal resistances :math:`R_j` gives
+A step fit assigns a share of the measured rise to each of several time
+scales. The :ref:`two-branch example <two_branch_step>` gives each time
+scale one resistance. In the general formula below, :math:`j` counts the
+branches. For each one, multiply its final height :math:`R_j` by the
+fraction of the rise completed at time :math:`t`, then add:
 
 .. math::
 
-   Z(t)=\sum_j R_j(1-e^{-t/\tau_j}),\qquad
-   g(x)=\frac{dZ}{d\ln t}=\sum_j R_j(t/\tau_j)e^{-t/\tau_j}.
+   Z(t)=\sum_j R_j(1-e^{-t/\tau_j}).
 
-The ordinary impulse response is :math:`dZ/dt=g(\ln t)/t`. Both equations
-can be evaluated at the actual first and last measured times. PyRth fits
-the observed step and derives its slope from the fitted curve. The slope
-contains information from those same observations.
+To see *when* the curve rises, calculate its slope. Differentiating a single
+branch with respect to seconds gives :math:`(R_j/\tau_j)e^{-t/\tau_j}`.
+On a plot whose horizontal coordinate is :math:`x=\ln(t/1\,\mathrm{s})`,
+equal distances represent equal ratios of times. Since :math:`dt/dx=t`,
+the chain rule multiplies the ordinary slope by :math:`t`:
+
+.. math::
+
+   g(x)=\frac{dZ}{dx}=\frac{dZ}{dt}\frac{dt}{dx}
+       =\sum_j R_j(t/\tau_j)e^{-t/\tau_j}.
+
+For a 1 K/W branch with :math:`\tau=3` s, at 3 s the ordinary slope is
+:math:`e^{-1}/3\approx0.123` K/W per second. Its log-time slope is three
+times as large numerically, about 0.368 K/W per unit of natural-log time.
+The standard fit returns the step and the log-time slope from the same
+branch parameters. Dividing the latter by time gives the ordinary impulse
+response used for temperature prediction.
 
 Dense passive ridge
 -------------------
 
-Set ``deconv_mode="ridge"``. PyRth places candidate :math:`\ln\tau_j`
-on a uniform grid from :math:`x_1-1` to :math:`x_n+1`. Its target spacing
-is 0.12 natural-log units, limited to 20--320 candidates. Write
-:math:`A_{ij}=1-e^{-t_i/\tau_j}` and let :math:`P=I-\mathbf{1}\mathbf{1}^T/n`
-subtract the mean across observations. For a fixed amplitude vector, the
-least-squares measurement level is :math:`b=\bar y-\bar A R`. Profiling
-that level yields
+Suppose the time constants are fixed. At each measured time we can calculate
+the fraction completed by every candidate branch. Put these fractions in
+a table :math:`A`. Row :math:`i` corresponds to a measurement time and
+column :math:`j` to a candidate time constant. Entry
+:math:`A_{ij}=1-e^{-t_i/\tau_j}` is one of the numbers such as 0.632 in
+the worked example. Multiplying each column by its resistance and summing
+across a row predicts one sample. :math:`AR` means all those predictions
+together. PyRth also fits a constant measurement offset :math:`b`.
+
+**Where does the offset go?** Let :math:`y_i` be a measured sample. For
+a trial set of resistances, compute the gaps :math:`y_i-(AR)_i`. If every
+prediction is low by 0.1 K/W, adding 0.1 K/W closes all the gaps. When the
+gaps differ, the offset that minimizes their squared errors is their mean.
+To see why, differentiate the sum with respect to the one unknown :math:`b`:
 
 .. math::
 
-   \min_{R\ge 0}
-   \frac{\|P(AR-y)\|_2^2}{n} +
-   \sum_j\lambda_j^2 R_j^2 .
+   \frac{d}{db}\sum_i\big[(AR)_i+b-y_i\big]^2
+      =2\sum_i\big[(AR)_i+b-y_i\big]=0
+   \quad\Longrightarrow\quad b=\bar y-\overline{AR}.
+
+A bar denotes the average over the samples. Substituting this value leaves
+only the differences about the means. Below, :math:`P` is the operation
+"subtract the mean" and :math:`n` is the number of samples.
+
+**Why add a penalty?** Suppose two candidate branches rise at practically
+the same time. The data mostly constrain their *sum*. In the limiting case
+of identical curves, heights of 2 and 0 K/W predict exactly the same step
+as heights of 1 and 1 K/W. Their sums of squares are 4 and 2, respectively.
+A ridge penalty gives the shared assignment a lower cost when the penalties
+are equal. This explains why one broad group of fitted branches can describe
+a single feature in the data.
+
+The solver chooses nonnegative resistances to minimize
+
+.. math::
+
+   \underbrace{\frac{\|P(AR-y)\|_2^2}{n}}_{\text{mean squared prediction error}}
+   +\underbrace{\sum_j\lambda_j^2 R_j^2}_{\text{ridge penalty}}.
+
+Here :math:`\|v\|_2^2` means to square each entry of the vector :math:`v` and add the squares.
+Increasing :math:`\lambda_j` makes a large resistance on that branch more
+costly. The default chooses the penalty from the observed trace as described
+under :ref:`ridge_penalty_selection`. For explicit ``deconv_mode="ridge"``
+the same fit uses a fixed penalty. The grid spans :math:`x_1-1` to
+:math:`x_n+1` in log time, with target spacing 0.12 and 20--320 candidates.
 
 Use ``ridge_penalty`` to set the base :math:`\lambda`. The unweighted
 preset uses 0.002. Set ``ridge_observability_weighted=True`` to use the
@@ -62,6 +109,13 @@ and the nonnegative optimization still acts on the same resistance coefficients.
 Compact Foster fitting
 ----------------------
 
+Suppose we want a network small enough to put into a circuit simulator.
+Two branches require four numbers, one height and one time constant per branch. Try time constants of 1 and 3 s. That choice fixes the table
+:math:`A`, so the best allowed heights can be found by a linear fit.
+Now try 1 and 5 s, rebuild the table, and fit both heights again. Compare
+the two sets of prediction errors *after* each has had its best heights.
+This is **variable projection**. The outer search only has to choose times.
+
 Set ``deconv_mode="compact_foster"`` and specify the maximum branch count
 with ``compact_order``. Here the time constants move. The fit normalizes
 time by the final recorded time and impedance by the absolute median of the
@@ -70,27 +124,52 @@ solve a bounded linear least-squares problem for the resistances and use
 its residual in a trust-region search over :math:`u`. Each normalized
 resistance lies in :math:`[0,2]` and the physical response starts from zero.
 
-This is variable projection. On an active set of free resistances, the
-Jacobian includes both the projection of each column derivative away from
-the free column space and a residual-dependent term. If
-:math:`E=A R-y` and :math:`D_j=\partial A_{:j}/\partial u_j`, then for a
-free column the derivative is
+**How does the search know which way to move a time constant?** It uses a
+Jacobian, a table showing how each sample error responds to a small change
+in each log time constant. Two changes happen together. Moving a time
+constant changes the shape of its column. Re-fitting the heights changes
+how the columns add up. The search needs their combined effect.
+
+Write :math:`E=AR-y` for the vector of sample errors and :math:`A_F` for
+the columns whose heights are free to move. At the best heights,
+:math:`A_F^T E=0`. This follows by differentiating the sum of squared
+errors with respect to each free height. It means any error left over
+is perpendicular to every free column. Now vary one free branch's log time
+:math:`u_j`. Call the change in its shape per unit :math:`u_j`
+:math:`D_j=\partial A_{:j}/\partial u_j`. Holding heights fixed would
+change the error by :math:`D_j R_j`. Re-fitting can absorb the part
+parallel to the free columns. This leaves the first term below.
+The perpendicularity condition must also hold for the *new* columns.
+Differentiating it gives :math:`A_F^T J_j=-e_j(D_j^T E)`, which supplies
+the second term:
 
 .. math::
 
    J_j=(I-A_F A_F^+)D_jR_j -
-        (A_F^+)^T e_j (D_j^T E),
+        (A_F^+)^T e_j (D_j^T E).
 
-where :math:`e_j` indexes the column among the free amplitudes. Active
-bounds are held fixed in this local derivative. One evenly spaced start
-and two deterministic stratified starts share a budget of 180 residual
-evaluations, including refinement of the best start. Inactive branches are
-removed before Cauer conversion. The returned model reports
+Here :math:`A_F^+` is the least-squares pseudoinverse. The product
+:math:`A_F A_F^+` projects a vector onto the free columns, and :math:`e_j`
+selects the moving column among them. On an exact fit :math:`E=0`, so the
+second term vanishes. This local calculation holds the active bounds fixed.
+
+One evenly spaced start and two deterministic stratified starts share a
+budget of 180 residual evaluations, including refinement of the best start.
+Inactive branches are removed before Cauer conversion. The returned model reports
 ``step_fit_evaluations`` and ``step_fit_converged``. See the original
 `variable projection paper <https://doi.org/10.1137/0710036>`_.
 
 Covariance-aware LOWESS
 -----------------------
+
+A local slope uses several nearby samples. If the instrument reads high
+twice in a row, those two readings can carry much the same error.
+Averaging two independent readings with noise variance :math:`\sigma^2`
+gives variance :math:`\sigma^2/2`. If their errors are identical the
+average still has variance :math:`\sigma^2`. The covariance matrix
+:math:`\Sigma` records how errors vary together. The expression
+:math:`a^T\Sigma a` below applies this calculation to any weighted
+combination of samples, including the weights of a local slope estimate.
 
 Select ``derivative_method="covariance_lowess"`` with a derivative-based
 inverse such as Bayesian deconvolution. On the native log-time samples,
@@ -121,6 +200,16 @@ nonnegative part of the coherent slope on its padded uniform grid.
 Integrated monotone spline
 --------------------------
 
+Here we build a rising curve by choosing its slope first. Over a short
+interval, the rise is its average slope times the interval width. On the
+log-time axis the width from 1 to 2 s is :math:`\ln 2`. An average slope
+of 0.5 K/W on that interval therefore adds :math:`0.5\ln 2\approx0.347`
+K/W to the step. Integrating a nonnegative slope in this way produces a
+step that can flatten or rise. Each column of :math:`F` below accumulates
+the area under one smooth, local slope shape. Its coefficient :math:`a_j`
+sets how much of that shape to use. The second-difference penalty limits
+abrupt changes between neighboring coefficients.
+
 Select ``derivative_method="monotone_spline"``. The slope uses a cubic
 B-spline basis with nonnegative coefficients. For basis functions
 :math:`B_j(x)` define :math:`F_{ij}=\int_{x_1}^{x_i}B_j(u)\,du`. Profiling
@@ -136,8 +225,23 @@ within the observed window. The fitted slope is :math:`\sum_j a_j B_j(x)`;
 its integral is monotone. A separate inverse and converter supply the
 physical network.
 
+.. _ridge_penalty_selection:
+
 Automatic penalty selection
 ---------------------------
+
+How can the fit estimate noise from one trace? Take three samples equally
+spaced in log time, for instance at 1, 2 and 4 s. If the end values are
+1.00 and 1.20 K/W, a straight line between them predicts 1.10 K/W in the
+middle. A middle reading of 1.13 K/W leaves a discrepancy of 0.03 K/W.
+PyRth repeats that calculation across the trace. The weights below handle
+unequal spacing. With independent errors of variance :math:`\sigma^2`,
+the middle reading contributes :math:`\sigma^2` to the discrepancy's
+variance, and averaging its two neighbors contributes :math:`\sigma^2/2`.
+Dividing by :math:`\sqrt{1.5}` puts the equally spaced discrepancy back on
+the scale of one reading. The square root in the general formula does the
+same for unequal spacing. PyRth uses a median-based estimate of the size
+of these discrepancies to choose the penalty.
 
 ``deconv_mode="auto"`` fits one dense passive spectrum on the supplied
 timestamps. The same estimator handles regular and thin log-time traces
@@ -181,6 +285,15 @@ structure and spectrum errors, and the :download:`paired comparisons
 give differences against each fixed penalty. To reproduce the comparison from
 the repository root, run ``python -m benchmarks.standard_step.ridge_default
 --out ridge-results``.
+
+On these inputs the mean structure-function error :math:`m_S` was
+3.036 K/W with the automatic penalty, 3.147 with fixed 0.002, and 3.133
+with fixed 0.006. This score accumulates the absolute difference in log
+capacity along the resistance axis. A smaller value means closer agreement
+with the known reference on the scored interval. The automatic rule gave
+the lowest pooled mean. On the regular grid at 0.50% noise, fixed 0.002
+had the lower mean. The :ref:`measured benchmark <public_standard_step_benchmark>`
+answers a different question by withholding readings of the step.
 
 Explicit LOWESS/SURE
 --------------------

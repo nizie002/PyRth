@@ -4,11 +4,26 @@
 Structure Functions
 ==========================
 
-The lumped Foster- and Cauer-ladders used so far can be viewed as *discrete*
-approximations of a **one-dimensional distributed RC line**.  
-This section shows how classical transmission-line theory maps onto thermal
-structure functions and how the *cumulative* and *differential* structure
-functions emerge naturally for **non-uniform** RC lines.
+A cumulative structure function plots two running totals from a Cauer
+ladder. Starting at the heated end, walk one rung towards the sink. Add
+that rung's resistance to the horizontal coordinate and its heat capacity
+to the vertical coordinate. Both quantities come from the fitted network.
+
+For the :ref:`worked two-rung ladder <worked_cauer_conversion>` the first
+point is (1.6 K/W, 0.75 J/K). Adding the next rung gives
+:math:`1.6+0.4=2` K/W and :math:`0.75+6.25=7` J/K. These are the
+coordinates in ``int_cau_res`` and ``int_cau_cap``. The *differential*
+structure function asks how much capacity was added per unit of added
+resistance. Between these two points its value is
+:math:`(7-0.75)/(2-1.6)=15.625` (J/K)/(K/W). This is the slope of that
+segment. A peak therefore means the equivalent model adds considerable
+capacity over a small resistance interval. Assigning it to a particular
+material requires other evidence.
+
+In a distributed model the rungs become arbitrarily short. Running sums
+become integrals and the ratio of successive increments becomes a
+derivative. The derivation below connects those operations to the resistance
+and capacitance densities along a one-dimensional heat path.
 
 .. contents::
    :local:

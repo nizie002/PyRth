@@ -2,24 +2,35 @@
 
 Bayesian Deconvolution
 ----------------------
-Besides FFT filtering, the **Bayesian** or **maximum-likelihood**
-deconvolution introduced by Kennett *et al.* (1978) offers a robust,
-non-negative route to recover the logarithmic time-constant spectrum
-:math:`R(\zeta)`.
+One time constant contributes a broad peak to the fitted log-time slope.
+When two such peaks overlap, the observed height includes contributions
+from both. Bayesian deconvolution estimates how much resistance to assign
+to each time scale by predicting this overlap and correcting the prediction.
 
-**Idea in a nutshell**
+**One update with two samples**
 
-*   Treat the convolution
+For a small arithmetic example, suppose a unit in the fast time bin
+contributes 0.75 to the early sample and 0.25 to the late one. Reverse
+those fractions for the slow bin. The fractions in each column sum to one.
+The actual code uses many bins and the thermal response kernel.
+Start with one unit in each bin. Adding the contributions predicts
+:math:`0.75+0.25=1` at each sample. Suppose the observed values are 1.2
+early and 0.8 late. Dividing observation by prediction gives correction
+factors of 1.2 and 0.8.
 
-    .. math::
+How much of each correction belongs to the fast bin? Use the same
+fractions that predicted the samples. Its update factor is
+:math:`0.75(1.2)+0.25(0.8)=1.1`. For the slow bin it is
+:math:`0.25(1.2)+0.75(0.8)=0.9`. Multiplying the old bin values by
+these factors gives 1.1 and 0.9. The next early prediction is
+:math:`0.75(1.1)+0.25(0.9)=1.05`, closer to 1.2. Repeating this operation
+gives the Richardson-Lucy iteration below. With real data, later updates
+can also fit fluctuations in the estimated slope.
 
-       h(z)=\left(R\ast w_z\right)(z)
-
-    as the **generation of observations** :math:`h` by a *source*
-    distribution :math:`R` through a *blurring kernel* :math:`w_z`.
-*   Apply **Bayes’ theorem** iteratively: update the current guess of
-    :math:`R` by comparing the synthetic response produced through
-    :math:`w_z` with the actually measured :math:`h`.
+This is the nonnegative Bayesian deconvolution described by Kennett
+*et al.* (1978). In the equations, :math:`R` denotes the unknown spectrum,
+:math:`h` the observed log-time slope, and :math:`W` the array of fractions
+that tells how each bin contributes to each sample.
 
 **Discretisation**
 
@@ -53,22 +64,22 @@ dense results. The FFT backend can differ by floating-point roundoff.
 
 **Applying Bayes’ theorem**
 
-For vectors Bayes’ rule reads
+At a particular sample :math:`k`, a candidate bin :math:`i` predicts
+a contribution :math:`W_{ki}R_i`. Add the contributions to get the predicted
+total :math:`h_k^{(n)}=\sum_j W_{kj}R_j^{(n)}` at iteration :math:`n`.
+Dividing one contribution by this total gives the fraction attributable
+to that bin:
 
 .. math::
 
-   P(R_i\!\mid h_k)
-     \;=\;
-   \frac{
-     P(h_k\!\mid R_i)\,P(R_i)
-   }{
-     \sum_j P(h_k\!\mid R_j)\,P(R_j)
-   }.
+   q_{ik}=\frac{W_{ki}R_i^{(n)}}{h_k^{(n)}}.
 
-Identify
-
-* likelihood :math:`P(h_k\!\mid R_j)=W_{kj}`,
-* prior on *data* :math:`P(h_k)=h_k`.
+This is Bayes' rule for the share of the predicted signal assigned to
+bin :math:`i` given sample :math:`k`. Allocate that same share of the
+**observed** value :math:`h_k` to the bin. Summing these allocations over
+samples gives :math:`R_i^{(n+1)}=\sum_k q_{ik}h_k`. Substitute the
+fraction above and take the old bin value outside the sum to obtain the
+update below.
 
 With a non-negative initial spectrum (PyRth initializes it from the measured
 logarithmic derivative) and a normalized response matrix, the classic

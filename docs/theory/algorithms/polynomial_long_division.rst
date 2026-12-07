@@ -2,11 +2,57 @@
 
 Polynomial Long-Division
 =========================================
-The Foster ladder obtained from the time-constant spectrum is compact and
-convenient for simulation, yet every branch lacks a *direct* physical
-meaning.  To retrieve layer-by-layer thermal parameters we convert the
-network into the **Cauer ladder** – a series chain in which each
-:math:`R'_k,\,C'_k` pair maps to a consecutive portion of the heat path.
+A Foster model assigns resistances to time scales. A Cauer model arranges
+resistances and heat capacities in sequence from the heated terminal towards
+the sink. The conversion constructs a ladder with the same impedance seen
+at that terminal. Relating a particular rung to a package layer needs
+independent information about the heat path.
+
+.. _worked_cauer_conversion:
+
+Extracting two rungs by hand
+----------------------------
+
+Use the :ref:`two-branch example <two_branch_step>`. Each Foster resistance
+is 1 K/W, and the time constants are 1 and 3 s. It is convenient to write
+the response as a fraction in :math:`s`, the Laplace variable with units of
+inverse seconds. One branch has impedance :math:`R/(1+s\tau)`. Add the two
+terms over a common denominator:
+
+.. math::
+
+   Z(s)=\frac{1}{1+s}+\frac{1}{1+3s}
+       =\frac{2+4s}{1+4s+3s^2}.
+
+At the first Cauer node a heat capacity and the remaining path are in
+parallel. Their **admittances** (reciprocals of impedance) add. A capacitor
+contributes :math:`sC` to this sum, so take the reciprocal of :math:`Z`.
+The leading terms of the division are :math:`3s^2/(4s)=0.75s`.
+Subtract that term explicitly:
+
+.. math::
+
+   \frac{1}{Z(s)}-0.75s
+    =\frac{1+4s+3s^2-0.75s(2+4s)}{2+4s}
+    =\frac{1+2.5s}{2+4s}.
+
+We have extracted the first capacity, 0.75 J/K. Invert the remaining
+admittance to return to impedance. The first resistance is in series with
+the rest, so its contribution is a constant. Dividing the leading terms
+gives :math:`4/2.5=1.6` K/W. Subtracting it leaves
+
+.. math::
+
+   \frac{2+4s}{1+2.5s}-1.6=\frac{0.4}{1+2.5s}.
+
+This last expression is one resistor and capacitor in parallel. Reading
+off :math:`R_2'=0.4` K/W and :math:`R_2'C_2'=2.5` s gives
+:math:`C_2'=2.5/0.4=6.25` J/K. At steady state the Cauer resistances
+add to :math:`1.6+0.4=2` K/W, the same as the two Foster resistances.
+The algebra preserves the full impedance during the rise as well.
+
+The general continued fraction
+------------------------------
 
 The conversion is an exercise in **network synthesis**: rewrite the Foster
 impedance

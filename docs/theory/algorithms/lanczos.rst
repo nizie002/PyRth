@@ -22,6 +22,29 @@ ladder, one resistor–capacitor pair at a time.
 
    Foster network with parallel RC cells connected in series.
 
+Why the first Cauer capacity has this value
+-------------------------------------------
+
+Consider the instant a 1 W step begins, with every node at the sink
+temperature. In a Foster branch, the initial temperature slope per watt
+is :math:`R_i/\tau_i=1/C_i`. The branch contributions add. In a Cauer
+ladder, heat has just reached the first node. The temperature difference
+across the first resistor is still zero, so initially the input power
+goes entirely into the first capacity. Its temperature slope per watt
+is :math:`1/C'_1`. The two representations must have the same initial
+slope, which gives
+
+.. math::
+
+   \frac{1}{C'_1}=\sum_i\frac{1}{C_i}.
+
+In the :ref:`two-branch example <two_branch_step>` the Foster capacities
+are 1 and 3 J/K. Thus :math:`C'_1=1/(1+1/3)=0.75` J/K. This is the
+same first element that :ref:`worked_cauer_conversion` obtains by division.
+In the general iteration below, :math:`\beta_0^2` is that sum of reciprocal
+capacities. Subsequent steps rearrange the network equations so that each
+new node couples only to its neighbors.
+
 Foster Network as Differential-Equation
 -------------------------------------------------
 

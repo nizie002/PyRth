@@ -33,10 +33,9 @@ Three-Stage Pipeline
 
 The optimisation workflow is split into three consecutive stages:
 
-1. **Classical baseline.** Run a standard evaluation (FFT, Bayesian,
-	 LASSO) to obtain a smooth derivative, a time-constant spectrum and an
-	 initial Cauer ladder.  These artefacts provide a high-quality initial
-	 guess and ensure the optimiser starts close to a feasible solution.
+1. **Initial network.** Run the selected identification method, or reuse a
+   completed identification. The standard path uses passive ridge. Its
+   spectrum and Cauer ladder provide the starting point for refinement.
 2. **Structure simplification.** Sample the cumulative structure
 	 function at ``n`` sections, typically between 4 and 10.  Each section
 	 represents a uniform RC slice (one resistance, one capacitance).
@@ -45,6 +44,20 @@ The optimisation workflow is split into three consecutive stages:
 3. **Non-linear optimisation.** Adjust the ``2n`` section parameters so
 	 the reconstructed impedance `a_opt(z)` minimises its distance to the
 	 measured curve `a_measured(z)` on the logarithmic time axis.
+
+To read the two objectives below, follow what changes at each trial.
+In the first, the reference is the cumulative capacity of the initial
+ladder. At a given resistance, subtracting two log capacities gives
+:math:`\ln C_1-\ln C_2=\ln(C_1/C_2)`. An estimate twice its reference
+therefore gives the same squared error as an estimate half its reference.
+This lets the comparison cover capacities that span orders of magnitude.
+
+In the second, the reference is the measured step. At each time subtract
+the model's predicted K/W from the observed K/W. Squaring these differences
+keeps an overprediction at one time from cancelling an underprediction at
+another. The integral adds these squared errors with their widths in log
+time. Taking the square root returns a score in K/W. Reducing the score
+improves agreement with the measured step.
 
 All three steps are driven automatically by
 ``Evaluation.optimization_module`` or can be scripted manually through
@@ -63,8 +76,8 @@ conventional structure to that of the simplified one.  The objective
 	 \left( \ln C_{\Sigma,\text{conv}} - \ln C_{\Sigma,\text{opt}} \right)^2
 	 \mathrm{d}R_\Sigma \biggr]^{1/2}
 
-weights early and late sections equally even though their capacitances
-can span many orders of magnitude.  The minimiser is free to reposition
+measures relative capacitance discrepancies over cumulative resistance.
+Equal resistance intervals receive equal weight.  The minimiser is free to reposition
 the section breakpoints as long as the cumulative resistance remains
 monotonic.
 
@@ -114,6 +127,22 @@ the line impedance divided by the Laplace variable with 16 fixed Talbot nodes.
 The returned derivative is with respect to natural logarithmic time. The
 reported spectrum still uses ``theo_delta`` and ``theo_time_size``. These
 settings can change how well that spectrum reconvolves to the direct response.
+
+Why take a square root when weighting a residual? Think of three
+measurements at 1, 2 and 4 s. Their log-time spacings are equal.
+Trapezoidal integration gives half an interval to each endpoint and two
+halves to the middle. Dividing by the full width gives weights
+:math:`1/4,1/2,1/4`. Call the three prediction errors, each divided by
+the final observed impedance, :math:`e_1,e_2,e_3`. We want their weighted
+sum of squares. A least-squares solver squares whatever we pass it, so we
+give it :math:`e_1/2,\ e_2/\sqrt{2},\ e_3/2`. Their squares sum to
+:math:`e_1^2/4+e_2^2/2+e_3^2/4`. PyRth computes those widths from the
+actual log times for an irregular trace.
+
+At each trial the Jacobian predicts how these residuals change under a
+small change in section parameters. The trust-region solver uses that
+local approximation to propose a bounded change, then evaluates the
+actual step to see how much the error fell.
 
 The fit uses log total resistance, log ratios of section resistances to the
 last resistance, and log section capacitances. This keeps every section
