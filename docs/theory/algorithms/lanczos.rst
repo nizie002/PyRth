@@ -48,9 +48,14 @@ new node couples only to its neighbors.
 Foster Network as Differential-Equation
 -------------------------------------------------
 
-For a Foster network with branch capacitances :math:`C_i` and resistances
-:math:`R_i` the node voltages collected in
-:math:`\mathbf u(t)=[u_1,\dots,u_N]^{\!\top}` satisfy
+Use the electrical analogy: current :math:`I(t)` stands for heating power,
+and the voltage drop :math:`u_i(t)` across a branch stands for its
+contribution to the temperature rise. Series branches carry the same
+current. The heat balance from the :ref:`first example <two_branch_step>`
+therefore gives one equation per branch,
+:math:`C_i\,du_i/dt+u_i/R_i=I(t)`. Stack the branch drops in a column
+:math:`\mathbf u(t)`. The following single equation lists all those
+scalar balances:
 
 .. math::
 
@@ -66,15 +71,17 @@ where :math:`I(t)` is the input current and
    \mathbf g&=\mathbf 1
     \end{aligned}\quad .
 
-This is the *thermal analogue* of the semi-discrete heat equation
-(without sources).  
-After Laplace transformation we recover the driving-point impedance
+Each diagonal entry multiplies its own branch. With zero initial
+temperature rise, the Laplace transform replaces :math:`du_i/dt` by
+:math:`sU_i(s)`. The terminal drop is the sum of the branch drops.
+The column :math:`\mathbf g` applies the same input to every branch and
+its transpose :math:`\mathbf g^\top` adds the resulting drops. Dividing
+that sum by the applied current gives
 
 .. math::
 
-   Z(s)=\mathbf g^{\!\top}\bigl(s\mathbf C+\mathbf K\bigr)^{-1}\mathbf g,
+   Z(s)=\mathbf g^\top(s\mathbf C+\mathbf K)^{-1}\mathbf g.
 
-exactly the quantity that network identification by deconvolution supplies.
 Lanczos operates **directly** on the matrix pencil
 :math:`(s\mathbf C+\mathbf K)` to recast it into the tridiagonal
 continued-fraction form of a Cauer ladder, compare the equations in the section on :ref:`polynomial_long_division`.
@@ -103,7 +110,9 @@ During the iteration two scalars are produced at every step:
 
 where
 
-* :math:`\mathbf u_k` – the *k*-th Lanczos vector (C-orthonormal),
+* :math:`\mathbf u_k` is a basis vector used to change coordinates.
+  Its subscript labels an iteration. The earlier :math:`\mathbf u(t)`
+  contains the physical branch drops at time :math:`t`.
 * :math:`\mathbf r_k` – the residual used to build the next vector.
 
 Algorithm
@@ -121,7 +130,7 @@ Algorithm
     #. :math:`k = 0`
     #. **while** :math:`\beta_k \neq 0` **do**
 
-        #. :math:`\mathbf{u} = \mathbf{r}/\beta_k`  (new Lanczos vector :math:`\mathbf{u}_k`)
+        #. :math:`\mathbf{u} = \mathbf{r}/\beta_k`  (new Lanczos vector :math:`\mathbf{u}_{k+1}`)
         #. :math:`k = k + 1`
         #. :math:`\alpha_k = -\,\mathbf{u}^\top \mathbf{K}\,\mathbf{u}`
         #. Solve :math:`\mathbf{C}\,\mathbf{r} = -(\mathbf{K} + \alpha_k\mathbf{C})\,\mathbf{u} - \beta_{k-1}\,\mathbf{C}\,\mathbf{v}`
@@ -141,7 +150,17 @@ First pair
    C'_1 = \frac{1}{\beta_0^{2}},\qquad
    R'_1 = -\frac{1}{\alpha_1\,C'_1}.
 
-Subsequent pairs  (:math:`k \ge 2`)
+For the two branches with capacities 1 and 3 J/K and resistances
+1 K/W each, solving :math:`\mathbf C\mathbf r=\mathbf 1` gives
+:math:`\mathbf r=(1,1/3)^\top`. Its squared weighted length is
+:math:`\beta_0^2=1^2+3(1/3)^2=4/3`. Divide by :math:`\beta_0` to get
+:math:`\mathbf u_1=(\sqrt{3}/2,\sqrt{3}/6)^\top`. The conductances
+are both one in these units, so :math:`\alpha_1=-(3/4+3/36)=-5/6`.
+The formulas above now give :math:`C'_1=3/4` J/K and
+:math:`R'_1=-1/[(-5/6)(3/4)]=1.6` K/W, the same first pair as
+:ref:`long division <worked_cauer_conversion>`.
+
+Subsequent pairs (:math:`k \ge 2`)
 
 .. math::
 

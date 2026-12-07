@@ -96,7 +96,13 @@ in series and *capacitance* in shunt:
    \quad
    Z_0=\sqrt{\frac{r}{s\,c}}.
 
-On a uniform line the local relations are
+Here :math:`x` is distance in metres, :math:`V` is temperature rise in K
+and :math:`I` is heat flow in W towards the sink. A slice of length
+:math:`dx` has thermal resistance :math:`r\,dx` in K/W and heat capacity
+:math:`c\,dx` in J/K. Heat flow :math:`I` produces a temperature drop
+:math:`I\,r\,dx` across the slice. The difference between incoming and
+outgoing heat flow warms the slice. Both changes therefore have a minus
+sign when written in the direction of heat flow:
 
 .. math::
 
@@ -104,7 +110,11 @@ On a uniform line the local relations are
    \qquad
    \mathrm{d}I=-\,c\,\frac{\partial V}{\partial t}\,\mathrm{d}x,
 
-which combine to the *heat equation*
+Divide each relation by :math:`dx`. Differentiate the first one again
+in space. For constant :math:`r`, this gives
+:math:`\partial^2 V/\partial x^2=-r\,\partial I/\partial x`. Substituting
+the second relation gives :math:`\partial^2 V/\partial x^2
+=rc\,\partial V/\partial t`. Rearranging yields the *heat equation*
 
 .. math::
 
@@ -148,8 +158,10 @@ Differential and cumulative forms
      \sigma\!\bigl(R_\Sigma(x)\bigr)=
      \frac{c(x)}{r(x)}.
 
-  It equals the ratio of local densities expressed against cumulative
-  resistance.
+  Over a short distance :math:`dx`, capacity increases by :math:`c(x)\,dx`
+  and resistance by :math:`r(x)\,dx`. Dividing the two increments gives the
+  slope :math:`dC_\Sigma/dR_\Sigma=c/r` for a path with positive resistance
+  density.
 
 * **Cumulative structure function**  
   Also called the *Protonotarios–Wing* function,
@@ -173,7 +185,12 @@ With spatially varying densities the local balance becomes
    \Bigl[\frac{1}{r(x)}\,
          \frac{\partial V}{\partial x}\Bigr].
 
-In cumulative-resistance coordinates
+Follow the *same* temperature field, using accumulated resistance instead
+of distance to locate each point on the line. Since :math:`dR_\Sigma/dx=r`,
+the chain rule gives :math:`\partial V/\partial x
+=r\,\partial V/\partial R_\Sigma`. Inside the square brackets the factor
+:math:`r` cancels. The outer spatial derivative introduces one more factor
+of :math:`r`, so the prefactor is :math:`r/c=1/\sigma`. Thus
 
 .. math::
 
@@ -184,10 +201,10 @@ In cumulative-resistance coordinates
 A closed-form solution is known only for special profiles
 (:math:`\sigma=\text{const.}` recovers the uniform line),
 but the equation underlies **structure-function analysis**:
-the measured pair
-:math:`\bigl(R_\Sigma,C_\Sigma\bigr)` summarises *all*
-one-dimensional non-uniform RC lines that replicate the same
-driving-point thermal behaviour.
+the reconstructed pair :math:`(R_\Sigma,C_\Sigma)` describes an
+equivalent one-dimensional path in resistance coordinates. To assign a
+distance in millimeters to a point on that curve, one would also need
+the map :math:`R_\Sigma(x)`.
 
 Relation to NID workflow
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -198,10 +215,6 @@ Relation to NID workflow
 3. Plotting :math:`C_\Sigma(R_\Sigma)` yields the **cumulative structure
    function**; its slope is the differential structure function
    :math:`\sigma`.
-
-Hence the structure function is *nothing else* than the physical picture
-of heat flow through a **non-uniform RC line**.
-
 
 PyRth as a Foster-to-Cauer Reference
 --------------------------------------

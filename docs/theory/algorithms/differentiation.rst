@@ -46,10 +46,10 @@ Both still require an informed choice of window length.
 Optimal regression filtering
 ------------------------------------
 This section describes the legacy front end and its tuned preset. See
-:ref:`step_estimators` for direct fits and the other front ends. The legacy
-implementation replaces ad-hoc windows by an **adaptive
-LOWESS/SURE filter** that simultaneously smooths the logarithmic step
-response and provides its derivative.
+:ref:`step_estimators` for direct fits and the other front ends. Both filters use **locally weighted scatterplot smoothing (LOWESS)**:
+fit a small neighborhood and move that neighborhood along the step. The
+window size is chosen using a score based on **Stein's unbiased risk
+estimate (SURE)**. The local fit gives both the level and the slope.
 
 **Basic idea**
 
@@ -63,22 +63,24 @@ response and provides its derivative.
    :math:`w_i` is white noise with variance :math:`\sigma^2`.
 
 2. **Local regression**  
-   Around each target position :math:`z_i` take the subset
-   :math:`\mathbf{x}` that falls inside a window of logarithmic length
-   :math:`L`.  
-   Fit a *low-order* polynomial (first order performs best in practice)
-   using **tricubic weights**
+   Choose a candidate window with nominal half-width :math:`L` around
+   the target on the log-time axis. PyRth can extend the sample frame
+   to include enough readings or shift it at an endpoint. Its local
+   fit is a straight line. Let :math:`\Delta z` be a sample's distance
+   from the selected center reading and :math:`B` the largest such
+   distance in the actual frame. The **tricube weight** is
 
    .. math::
 
       w(\Delta z) \;=\;
       \begin{cases}
-        \bigl(1 - |\Delta z|^3/L^3\bigr)^3, & |\Delta z| < L;\\[4pt]
+        \bigl(1 - |\Delta z|^3/B^3\bigr)^3, & |\Delta z| < B;\\[4pt]
         0,                                  & \text{otherwise}.
       \end{cases}
 
-   Additional weights compensate for local sample density so that sparse
-   early data are not undervalued.
+   A reading at the center receives weight one before the sample-spacing
+   factor. The tricube weight falls to zero at the farthest edge. An
+   additional spacing factor gives more weight to widely separated readings.
 
 3. **Derivative**  
    The slope of the fitted line at :math:`z_i` furnishes
@@ -86,7 +88,8 @@ response and provides its derivative.
 
 **Choosing the window length**
 
-For each location the *statistical risk*
+First consider predicting the true level at an **observed** location. Its
+*statistical risk*
 
 .. math::
 
@@ -110,17 +113,35 @@ The first term is the error we can measure. The *leverage* :math:`h_{ii}`
 tells us how much the fitted value at point :math:`i` moves when that
 reading moves. For example, the mean of five equally weighted readings has
 leverage :math:`1/5` for each reading. Following a reading exactly has
-leverage 1 and incurs a larger correction. For a fixed local linear fit,
-the noise in the prediction and the noise in reading :math:`i` have
-covariance :math:`\sigma^2 h_{ii}`. Expanding the observed squared error
-counts that shared noise with coefficient :math:`-2`, which explains the
-positive correction above.
+leverage 1 and incurs a larger correction. To see where the correction
+comes from, write the reading as
+:math:`x_i=s_i+w_i` and expand the square:
+
+.. math::
+
+   (f_i-x_i)^2=(f_i-s_i)^2+w_i^2-2(f_i-s_i)w_i.
+
+On average the first term is the risk we want. The second contributes
+:math:`\sigma^2`. For a fixed local linear fit, one unit of noise in
+reading :math:`i` changes the prediction by :math:`h_{ii}` units and the
+other readings have independent noise. Thus the average of
+:math:`(f_i-s_i)w_i` is :math:`h_{ii}\sigma^2`. Moving the last two
+terms to the other side gives the correction in SURE.
 
 To compare windows, expand :math:`(f_i-x_i)^2`. The terms :math:`x_i^2`
 and :math:`-\sigma^2` stay the same for every window. The part that changes
 is :math:`f_i^2-2f_i x_i+2\sigma^2 h_{ii}`. It scores the estimated
-**step level**. The slope is taken from the chosen local fit. The explicit
-LOWESS/SURE preset and its noise settings are described in :ref:`step_estimators`.
+**step level**. We take the slope from the chosen local line.
+
+**What PyRth scores on a resampled grid.** A requested output time can
+fall *between* measurements. The code evaluates each candidate line at
+that output time and compares its level with a selected nearby reading.
+It uses the magnitude of the fitted level's sensitivity to that reading.
+The tuned preset computes the sensitivity analytically. The legacy filter
+estimates it by perturbing the reading and refitting. This gives a
+SURE-inspired bandwidth score. The unbiased-risk derivation above applies
+to a fixed candidate at the observed location with signed leverage.
+See :ref:`step_estimators` for the presets and noise settings.
 
 * Define a reasonable interval :math:`L\in[L_{-},L_{+}]`.
 * Pick an initial :math:`L_0` at the first grid point :math:`z'_0`, or find an optimal :math:`L_0` by

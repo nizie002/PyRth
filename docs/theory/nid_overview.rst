@@ -29,112 +29,133 @@ Step- and impulse-response
      Z_\mathrm{th}(t) = \frac{T(t) - T_0}{P}
 
   is the temperature rise (relative to the starting temperature :math:`T_0`)
-  normalised by the applied heating power step :math:`P`.
+  divided by the change :math:`P` in applied power. For a cooling step the
+  power change and temperature change are both negative. We use a linear, time-invariant thermal model:
+  the response scales with applied power and a step under the same boundary
+  conditions gives the same rise however late it starts.
 
-* **Impulse response**  
-  Differentiate the step response:
+* **Impulse response in seconds**
+
+  Call the slope of the step :math:`h_t(t)=dZ_\mathrm{th}/dt`. Its units are
+  K/(W s). To see how it predicts temperature, imagine a short pulse of
+  power :math:`P` lasting :math:`\Delta t`. A pulse is a step up followed
+  by an equal step down. At a later time their combined temperature rise is
+  :math:`P[Z_\mathrm{th}(t)-Z_\mathrm{th}(t-\Delta t)]`, approximately
+  :math:`P\,\Delta t\,h_t(t)`. Add the effects of successive short pulses
+  in a linear system initially at equilibrium. In the limit this gives
 
   .. math::
 
-     h(t) \;=\; \frac{\partial Z_\mathrm{th}(t)}{\partial t} .
+     T(t)-T_0 = \int_0^t P(t')\,h_t(t-t')\,dt'.
 
-  Once :math:`h(t)` is known, any time-dependent power profile
-  :math:`P(t)` produces
+  Here :math:`t'` is when power was applied and :math:`t-t'` is how long
+  that pulse has been spreading heat. Watts times K/(W s) times seconds
+  gives a temperature rise in K.
+
+* **Transfer function**
+
+  :math:`Z(s)` expresses the same system in the Laplace domain. The variable
+  :math:`s` has units of inverse seconds. For one branch, the step
+  :math:`R(1-e^{-t/\tau})` has slope :math:`h_t(t)=(R/\tau)e^{-t/\tau}`.
+  Its Laplace transform weights this slope by :math:`e^{-st}` and adds it
+  over time:
 
   .. math::
 
-     T(t) = T_0 + \int_0^{t} P(t')\,h(t - t')\,\mathrm{d}t'
+     Z(s)=\int_0^\infty e^{-st}h_t(t)\,dt
+         =\frac{R/\tau}{s+1/\tau}=\frac{R}{1+s\tau}.
 
-  via convolution.
-
-  .. note::
-     Differentiation is numerically challenging due to the amplification of measurement noise.
-     See :ref:`nid_derivation` for details on specialized algorithms that overcome these challenges.
-
-* **Transfer function**  
-  The Laplace transform :math:`Z(s)` of :math:`h(t)` is the impedance of the
-  sought RC network.  Knowing :math:`Z(s)` numerically is **not** enough: the
-  individual resistances and capacitances still have to be extracted.
+  The network conversion pages work with this :math:`Z(s)`. The measured
+  step :math:`Z_\mathrm{th}(t)` is the curve called :math:`Z(t)` in the
+  :ref:`two-branch example <two_branch_step>`.
 
 .. _nid_logarithmic_time:
 
 Logarithmic time axis
 -----------------------------------------------
-Thermal transients span microseconds to hours.  Calculations therefore switch
-to a **logarithmic time axis**
+Thermal transients span microseconds to hours. Choose a reference time
+:math:`t_0=1\,\mathrm{s}`. We use two coordinates on a natural-log axis:
 
 .. math::
 
-   z      &= \ln\!\bigl(t/t_0\bigr),\\
-   \zeta  &= \ln\!\bigl(\tau/\tau_0\bigr),
+   z=\ln(t/t_0), \qquad \zeta=\ln(\tau/t_0).
 
-usually with :math:`t_0=\tau_0=1\;\text{s}` so that :math:`z` and
-:math:`\zeta` are *logarithmic* times.
+:math:`z` tells us **when we took a reading**. :math:`\zeta` tells us
+**which branch we are considering**. Taking the exponential converts each
+back to seconds: :math:`t=t_0e^z` and :math:`\tau=t_0e^\zeta`. The measured
+level is the same on either axis: :math:`a(z)=Z_\mathrm{th}(t_0e^z)`.
+Its slope changes because :math:`dt/dz=t`. By the chain rule,
 
-**Notation**: The measured step response expressed on the :math:`z`-axis is written
+.. math::
 
-  .. math::
+   g(z)=\frac{da}{dz}=\frac{dZ_\mathrm{th}}{dt}\frac{dt}{dz}=t\,h_t(t).
 
-     a(z) \;=\; Z_\mathrm{th}\!\bigl(e^{z}\bigr).
+:math:`g` is measured in K/W per unit of natural-log time. The
+:ref:`step estimators <step_estimators>` write the same quantity as
+:math:`g(x)` with :math:`x=z`. The Bayesian and Fourier pages use the
+traditional :math:`h(z)` for this log-time slope. To predict temperature
+from power, use the slope per second :math:`h_t(t)=g(z)/t`.
 
 .. _nid_time_constant_spectrum:
 
 Time-constant spectrum
 -----------------------------------------------
-A one-dimensional heat path can be modelled by a Foster ladder with
-time-constants :math:`\tau_i = R_i C_i`.  
-Its *logarithmic time-constant spectrum*
+Take the 1 K/W branch with :math:`\tau=3` s. At :math:`t=3` s its
+slope per second is :math:`e^{-1}/3` K/(W s) and its log-time slope is
+:math:`e^{-1}` K/W. At twice that elapsed time its log-time slope is
+:math:`2e^{-2}` K/W. In general the shape depends only on the ratio
+:math:`t/\tau=e^{z-\zeta}`. Write :math:`u=z-\zeta`. For any one branch,
 
 .. math::
 
-   R(\zeta) \;=\; \sum_{i=1}^{n} R_i\,\delta\!\bigl(\zeta-\ln\tau_i\bigr)
+   g_\mathrm{branch}(z)
+   =R\,\frac{t}{\tau}\exp(-t/\tau)
+   =R\,e^u\exp(-e^u)=R\,w_z(u).
 
-collects the resistances as Dirac peaks.
+Each branch contributes a copy of this **kernel** :math:`w_z`. Changing
+the time constant shifts the copy along the log axis. Doubling the
+resistance doubles its height. Adding the copies gives the observed slope.
 
 .. figure:: /_static/foster_network.png
    :alt: Foster network
    :width: 600px
    :align: center
 
-   Foster network with parallel RC branches.
+   Foster network with parallel RC branches connected in series.
 
-On the logarithmic axis the step response becomes
-
-.. math::
-
-   a(z) \;=\; \int_{-\infty}^{\infty} R(\zeta)\,
-              \bigl(1 - e^{-e^{\,z-\zeta}}\bigr)\,\mathrm{d}\zeta .
-
-Differentiation with respect to log time yields :math:`h(z)=t\,\mathrm{d}Z_\mathrm{th}/\mathrm{d}t`
-
-.. math::
-
-   h(z) \;=\; \int_{-\infty}^{\infty} R(\zeta)\,
-              e^{\,z-\zeta - e^{\,z-\zeta}}\,\mathrm{d}\zeta ,
-            \quad\Longrightarrow\quad
-            h \;=\; R \;\ast\; w_z
-
-with the **kernel**
+The **spectrum** records how much resistance belongs at each log time
+constant. For distinct branches, a Dirac peak :math:`\delta` places the
+whole resistance :math:`R_i` at :math:`\zeta_i=\ln(\tau_i/t_0)`. Its
+*area* is the branch resistance. Write this as
+:math:`R(\zeta)=\sum_i R_i\delta(\zeta-\zeta_i)`. Integrating a function
+against this spectrum simply evaluates the function at each branch and
+adds the results with weights :math:`R_i`:
 
 .. math::
 
-   w_z(z) \;=\; e^{\,z - e^{\,z}}.
+   a(z)&=\int R(\zeta)\bigl(1-\exp[-e^{z-\zeta}]\bigr)\,d\zeta,\\
+   g(z)&=\int R(\zeta)w_z(z-\zeta)\,d\zeta
+        =\sum_i R_i w_z(z-\zeta_i).
 
-Finding :math:`R(\zeta)` is therefore a *deconvolution problem*.
+Both integrals run over all log time constants. The shifted sum in the
+second line is called a **convolution**. Working backwards from the
+measured slope to estimate the resistances is **deconvolution**. Nearby
+time constants produce overlapping copies of the kernel.
 
 .. _nid_spectrum_to_rc:
 
 From spectrum to RC network
 -----------------------------------------------
-1. **Discretise** the spectrum into bins of width :math:`\Delta\zeta_i`
-   centred at :math:`\zeta_i`.
+1. **Find the resistance in each bin.** If the estimate is a smooth
+   density, its integral over the bin gives the resistance. Approximating
+   the density in bin :math:`i` by a constant :math:`r_i` gives
+   :math:`R_i \approx r_i\,\Delta\zeta_i`. For example, 5 K/W per unit of
+   log time constant across a bin of width 0.2 gives 1 K/W. A fitted
+   branch that already carries 1 K/W supplies that resistance directly.
 
-2. **Foster elements**
-
-   .. math::
-
-      R_i &= R(\zeta_i)\,\Delta\zeta_i,\\
-      C_i &= \frac{e^{\,\zeta_i}}{R(\zeta_i)\,\Delta\zeta_i}.
+2. **Form a Foster branch.** Use the bin center for the time constant
+   :math:`\tau_i=t_0 e^{\zeta_i}`. Each bin with positive resistance gives
+   one parallel RC branch with :math:`C_i=\tau_i/R_i`.
 
 3. **Cauer network**  
    Transform the Foster ladder to a Cauer (series) ladder iteratively
@@ -153,30 +174,29 @@ From spectrum to RC network
 
 Inverse route starting from :math:`Z(s)`
 -----------------------------------------------
-If only the transfer function is given, the spectrum follows from
+Suppose the starting point is a known network impedance. For one branch,
+:math:`Z(s)=R/(1+s\tau)` has a pole where :math:`s=-1/\tau`. We would
+like to sweep a range of rates and see a peak at that location. Directly
+on the real axis the imaginary part is zero away from a pole and the
+value at a pole is undefined.
+
+Instead evaluate just **below** that axis. For a small positive angle
+:math:`\delta` in radians and :math:`q=e^{-\zeta}/t_0`, set
 
 .. math::
 
-   R(\zeta)
-     \;=\;
-   \frac{1}{\pi}\;
-   \Im\!\bigl[Z\bigl(s = -e^{-\zeta}\bigr)\bigr].
+   s_\delta=-q(\cos\delta+\mathrm{i}\sin\delta),\qquad
+   R_\delta(\zeta)=\frac{1}{\pi}\operatorname{Im} Z(s_\delta).
 
-Here, :math:`\Im\!\bigl[Z(s)\bigr]` is the imaginary part of the transfer function.
-
-Because :math:`Z(s)` has poles on the negative real axis, evaluate instead
-along a line tilted by a small angle :math:`\delta`
-
-.. math::
-
-   s(\zeta)
-     \;=\;
-   -\bigl(\cos\delta + \mathrm{i}\,\sin\delta\bigr)e^{-\zeta},
-
-which broadens the delta peaks and avoids singularities.
-
-With :math:`R(\zeta)` known, use the convolution above to recreate
-:math:`h(z)` and :math:`Z_\mathrm{th}(t)`.
+Here :math:`\mathrm{i}^2=-1` and :math:`\operatorname{Im}` picks out
+the imaginary part. At the branch's own rate :math:`q=1/\tau` the
+denominator is :math:`1-\cos\delta-\mathrm{i}\sin\delta`. Its reciprocal
+has a positive imaginary part, giving a peak. A smaller angle makes this
+peak taller and narrower. As :math:`\delta` tends to zero, its *area*
+over any fixed log-time-constant interval containing the pole in its
+interior tends to :math:`R`. This is the sense in which the spectrum of
+an ideal branch is a Dirac peak. For a finite angle the sweep gives a
+broadened spectrum.
 
 .. _nid_structure_functions:
 

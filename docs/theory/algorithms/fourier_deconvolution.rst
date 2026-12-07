@@ -23,7 +23,7 @@ along *log time*.
 From convolution to division
 ----------------------------
 
-The convolution that links the **impulse response** :math:`h(z)` to the
+The convolution that links the **log-time slope** :math:`h(z)=t\,dZ_\mathrm{th}/dt` to the
 *logarithmic time-constant spectrum* :math:`R(\zeta)`
 
 .. math::
@@ -72,12 +72,15 @@ Division by :math:`W(\Phi)` therefore yields
 A small :math:`|W(\Phi)|` makes the last term large. PyRth applies a
 frequency-domain *window* to attenuate such components. A stronger cutoff
 suppresses more noise and can also remove detail needed to separate nearby
-time constants. The inverse Fourier transform then returns the spectrum
-on the log-time-constant axis.
+time constants. The inverse Fourier transform gives the estimated resistance
+density on the log-time-constant axis. PyRth multiplies this density by
+the grid spacing :math:`\Delta z` to obtain the per-bin resistances in
+K/W stored in ``time_spec``. These can be used directly in
+:ref:`nid_foster_network`.
 
 **Padding**
 
-Because the FFT assumes circular convolution, the impulse response is
+Because the FFT assumes circular convolution, the sampled log-time slope is
 **zero-padded at both ends** according to ``pad_factor_pre`` and
 ``pad_factor_after`` (the defaults add about 1% at each end). Padding helps
 reduce wrap-around artefacts.

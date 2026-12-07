@@ -28,25 +28,38 @@ gives the Richardson-Lucy iteration below. With real data, later updates
 can also fit fluctuations in the estimated slope.
 
 This is the nonnegative Bayesian deconvolution described by Kennett
-*et al.* (1978). In the equations, :math:`R` denotes the unknown spectrum,
-:math:`h` the observed log-time slope, and :math:`W` the array of fractions
-that tells how each bin contributes to each sample.
+*et al.* (1978). The fractions in this example are chosen for hand
+calculation. Here is how they relate to the thermal kernel in PyRth.
 
-**Discretisation**
+**From a continuous spectrum to the array in the solver**
 
-Bayesian deconvolution requires an *evenly spaced* logarithmic grid
-(:math:`z`-axis).  The continuous integral becomes a sum
-
-.. math::
-
-   h[z] \;=\; \sum_{\zeta} w_z[z-\zeta]\;R[\zeta].
-
-With square-bracket indices the kernel is a **Toeplitz matrix**
-(:math:`W_{kj}=w_z[k-j]`):
+PyRth normally prepares a uniform log-time grid of spacing :math:`\Delta z`.
+Let :math:`k` index the time of a slope sample, :math:`j` the candidate
+time constant, and :math:`r_j` the estimated resistance *density* there.
+Both axes use the same grid. The integral in :ref:`nid_time_constant_spectrum`
+becomes a sum: each bin contributes its density times its width times the
+shifted kernel. On a wide, finely sampled grid this reads
 
 .. math::
 
-   h_k \;=\; W_{kj}\,R_j.
+   h_k \approx \sum_j w_z(z_k-z_j)\,\Delta z\,r_j .
+
+Here :math:`h_k` is the observed slope per unit of log time. The kernel
+has unit area: with :math:`v=e^z`, its integral is
+:math:`\int_0^\infty e^{-v}\,dv=1`. Thus
+:math:`S=\sum_\ell w_z(z_\ell)` approximates :math:`1/\Delta z` on a grid
+that covers the kernel. PyRth uses that *same* sum to scale all entries:
+
+.. math::
+
+   W_{kj}=w_z(z_k-z_j)/S,\qquad h_k^{(n)}=\sum_j W_{kj}r_j^{(n)}.
+
+:math:`h_k^{(n)}` is the predicted slope after :math:`n` updates.
+On a uniform grid the entries along each diagonal of :math:`W` agree
+(the matrix is *Toeplitz*). A column near an edge can lose part of its
+kernel outside the grid. Its entries can then sum to a value other than
+one. After the last update, PyRth multiplies each fitted density by
+:math:`\Delta z` **once** and stores the resistance in K/W in ``time_spec``.
 
 **Solver backends**
 
@@ -65,41 +78,43 @@ dense results. The FFT backend can differ by floating-point roundoff.
 **Applying Bayes’ theorem**
 
 At a particular sample :math:`k`, a candidate bin :math:`i` predicts
-a contribution :math:`W_{ki}R_i`. Add the contributions to get the predicted
-total :math:`h_k^{(n)}=\sum_j W_{kj}R_j^{(n)}` at iteration :math:`n`.
+a contribution :math:`W_{ki}r_i`. Add the contributions to get the predicted
+total :math:`h_k^{(n)}=\sum_j W_{kj}r_j^{(n)}` at iteration :math:`n`.
 Dividing one contribution by this total gives the fraction attributable
 to that bin:
 
 .. math::
 
-   q_{ik}=\frac{W_{ki}R_i^{(n)}}{h_k^{(n)}}.
+   q_{ik}=\frac{W_{ki}r_i^{(n)}}{h_k^{(n)}}.
 
 This is Bayes' rule for the share of the predicted signal assigned to
 bin :math:`i` given sample :math:`k`. Allocate that same share of the
 **observed** value :math:`h_k` to the bin. Summing these allocations over
-samples gives :math:`R_i^{(n+1)}=\sum_k q_{ik}h_k`. Substitute the
+samples gives :math:`r_i^{(n+1)}=\sum_k q_{ik}h_k`. Substitute the
 fraction above and take the old bin value outside the sum to obtain the
 update below.
 
-With a non-negative initial spectrum (PyRth initializes it from the measured
-logarithmic derivative) and a normalized response matrix, the classic
-*Richardson–Lucy* (RL) iteration specialised to NID is:
+PyRth starts the estimate from the observed nonnegative log-time slope
+and applies this multiplicative update:
 
 .. math::
 
-   R_i^{(n+1)}
+   r_i^{(n+1)}
      \;=\;
-   R_i^{(n)}
+   r_i^{(n)}
    \sum_{k}
    \frac{h_k\,W_{ki}}
-        {\sum_{j}W_{kj}\,R_j^{(n)}}.
+        {\sum_{j}W_{kj}\,r_j^{(n)}}.
 
 **Key properties**
   
 * **Area behavior**
-  In exact arithmetic, each successful update preserves the sum of the measured
-  derivative. Multiplying by the log-time grid spacing gives the measured
-  area, which can miss part of the steady-state resistance on a finite window.
+  At each sample the shares :math:`q_{ik}` sum to one over the candidate
+  bins when the prediction is positive. Each successful update therefore
+  allocates the whole observed sum to the bins:
+  :math:`\sum_i r_i^{(n+1)}=\sum_k h_k`. Multiplying by the log-time spacing
+  gives the area of the sampled slope, which can miss part of the
+  steady-state resistance on a finite window.
 * **Non-negativity**  
   With nonnegative data and initialization, the multiplicative updates preserve nonnegativity.
 * **No explicit regulariser needed** – early stopping of the iterations
@@ -107,16 +122,18 @@ logarithmic derivative) and a normalized response matrix, the classic
 
 **Practical guidelines**
 
-* **Initial guess** Set :math:`R^{(0)}=h` or any smooth positive
-  approximation.  Convergence is monotonic but slow.
-* **Even spacing** Resample the measured impulse response to a uniform
-  :math:`\Delta z`; the LOWESS/SURE filter (see
-  :ref:`nid_lowess`) can supply both smoothing and resampling.
+* **Initial guess.** The implementation starts from :math:`r^{(0)}=h`.
+  The textbook Richardson-Lucy likelihood argument assumes unit column sums.
+  The finite-grid scaling above can violate that assumption, so successive
+  updates need not improve the likelihood monotonically.
+* **Even spacing.** The :ref:`LOWESS/SURE filter <nid_lowess>` can both
+  smooth the step and estimate its log-time slope on a uniform grid.
+
 * **Stopping criterion** PyRth runs ``bay_steps`` updates. The synthetic log-time derivative
 
   .. math::
 
-     h^{(n)} = W\,R^{(n)}
+     h^{(n)} = W\,r^{(n)}
 
   can be compared with the measured derivative at that iteration count.
 * **Zero handling**. A zero measurement contributes a zero ratio. A positive

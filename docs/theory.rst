@@ -27,11 +27,18 @@ warming to zero gives the final rise :math:`\theta=PR`. To find the rise
 *in between*, call the remaining distance to that final temperature
 :math:`u=PR-\theta`. Substitution gives
 :math:`du/dt=-u/(RC)`. In words, the larger the remaining gap, the faster
-it closes. Divide by the
-remaining gap and integrate from the start to time :math:`t`. The left
-side gives :math:`\ln[u(t)/u(0)]` and the right side gives
-:math:`-t/(RC)`. Taking the exponential undoes the logarithm. Since
-:math:`u(0)=PR`,
+it closes. Divide by :math:`u` and collect time on the right. Integrating
+adds up the change from the starting gap :math:`u(0)` to the remaining gap
+:math:`u(t)`:
+
+.. math::
+
+   \int_{u(0)}^{u(t)}\frac{dv}{v}
+     =-\int_0^t\frac{dt'}{RC}
+   \quad\Longrightarrow\quad
+   \ln\!\frac{u(t)}{u(0)}=-\frac{t}{RC}.
+
+Taking the exponential undoes the logarithm. Since :math:`u(0)=PR`,
 
 .. math::
 
@@ -81,7 +88,13 @@ Rounding accounts for the last digit.
 
 This is the distinction between the **forward problem** (predict sample values
 from branches) and the **inverse problem** (infer branches from samples).
-With noisy measurements many sets of branches can give similar predictions.
+What if we also have to infer the time constants? Try 1 and **5 s**.
+Solving those same two equations with the new coefficients gives heights
+of approximately 1.118 and 1.153 K/W. Both models reproduce both readings
+before rounding. At 10 s the original predicts **1.964 K/W** and the
+alternative **2.115 K/W**. A third reading there could distinguish them.
+This is why a good fit at the measured times can leave individual branch
+parameters uncertain.
 
 Where the algorithms enter
 --------------------------
@@ -89,6 +102,9 @@ Where the algorithms enter
 * :ref:`step_estimators` starts from equations like these and shows how the
   standard ridge fit chooses branch heights when many time constants are
   possible. Compact Foster fitting also adjusts the time constants.
+* :ref:`nid_logarithmic_time` shows why a slope measured per second changes
+  when you plot it against log time. It follows one 3 s branch from that
+  slope to its time-constant spectrum.
 * :ref:`nid_derivation` explains how to estimate the local slope of a trace.
   :ref:`nid_bayes_deconv` and :ref:`nid_fft_deconv` use that slope to infer
   which time scales contributed. :doc:`theory/algorithms/lasso_deconvolution`

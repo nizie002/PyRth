@@ -26,9 +26,20 @@ terms over a common denominator:
 
 At the first Cauer node a heat capacity and the remaining path are in
 parallel. Their **admittances** (reciprocals of impedance) add. A capacitor
-contributes :math:`sC` to this sum, so take the reciprocal of :math:`Z`.
-The leading terms of the division are :math:`3s^2/(4s)=0.75s`.
-Subtract that term explicitly:
+contributes :math:`sC'_1`. Call the impedance after the first series
+resistor :math:`Z_\mathrm{tail}`. The connections at this node give
+
+.. math::
+
+   \frac{1}{Z(s)}=sC'_1+\frac{1}{R'_1+Z_\mathrm{tail}(s)}.
+
+Why divide the *leading* polynomial terms? As :math:`s` increases along
+the positive real axis, the tail's shunt capacitor has impedance
+:math:`1/(sC'_2)` tending to zero. The tail impedance therefore tends
+to zero too. The path through the resistor contributes a finite
+:math:`1/R'_1` to the admittance. Only the first capacitor supplies a
+term growing in proportion to :math:`s`. In the example, that term is
+:math:`3s^2/(4s)=0.75s`. Subtract it:
 
 .. math::
 
@@ -62,26 +73,19 @@ impedance
 
    Z(s)=\sum_{i=1}^{n}\frac{R_i}{1+sR_iC_i}
 
-as the Stieltjes continued fraction
+as a continued fraction. The first pair looks into the second pair,
+which looks into the third, and so on. Let :math:`Z_k` be the impedance
+looking into rung :math:`k`. Applying the same parallel and series rules
+at each node gives the Stieltjes continued fraction in recursive form:
 
 .. math::
    :label: eq:stieltjes_fraction
 
-   Z(s)=
-   \cfrac{1}{
-     sC'_1+
-     \cfrac{1}{
-       R'_1+
-       \cfrac{1}{
-         sC'_2+
-         \cfrac{1}{
-           R'_2+\ddots+
-           \cfrac{1}{sC'_n+\cfrac{1}{R'_n}}
-         }
-       }
-     }
-   }.
+   Z_k(s)=\frac{1}{sC'_k+1/(R'_k+Z_{k+1}(s))},\qquad
+   Z_1=Z,\quad Z_{n+1}=0.
 
+The last rung sees the fixed-temperature sink. Setting :math:`Z_{n+1}=0`
+there leaves a resistor and capacitor in parallel, as in the worked example.
 
 **Polynomial Long-Division algorithm**
 
@@ -93,11 +97,11 @@ repeated polynomial division (Euclid algorithm).
 * Foster elements :math:`R_i,\,C_i`
 * Cauer elements :math:`R'_k,\,C'_k`
 * :math:`Z_k(s)` – remaining impedance after the first *k−1* Cauer pairs
-  have been stripped (start with :math:`Z_n(s)=Z(s)`).
+  have been stripped (start with :math:`Z_1(s)=Z(s)`).
 
 **Recursive step**
 
-For each iteration :math:`k = n, n-1, \ldots, 1`:
+For each iteration :math:`k = 1, 2, \ldots, n`, starting at the heated terminal:
 
 #. **Split** :math:`Z_k(s)=p_k(s)/q_k(s)` with
    deg :math:`q_k` = deg :math:`p_k` + 1.
@@ -119,19 +123,29 @@ For each iteration :math:`k = n, n-1, \ldots, 1`:
       \qquad
       R'_k=\bigl[\text{constant term}\bigr]^{-1}.
 
-#. **Form new impedance**
+#. **Remove the extracted pair.** Call the admittance left after removing
+   the capacitor :math:`Y=q_k/p_k-sC'_k=1/R'_k+r_k/p_k`, where :math:`r_k`
+   is the polynomial remainder. Invert it and subtract the series resistor:
+
+   .. math::
+
+      Z_{k+1}=\frac{1}{Y}-R'_k
+             =\frac{p_k}{p_k/R'_k+r_k}-R'_k
+             =\frac{-R'_k r_k}{p_k/R'_k+r_k}.
+
+   Reading off the numerator and denominator gives
 
    .. math::
       :nowrap:
       :label: eq:new_impedance
 
       \begin{aligned}
-      p_{k-1}(s)&=-\,R'_k\,r_k(s),\\
-      q_{k-1}(s)&=\dfrac{p_k(s)}{R'_k}+r_k(s),\\
-      Z_{k-1}(s)&=\dfrac{p_{k-1}(s)}{q_{k-1}(s)}.
+      p_{k+1}(s)&=-\,R'_k\,r_k(s),\\
+      q_{k+1}(s)&=\dfrac{p_k(s)}{R'_k}+r_k(s),\\
+      Z_{k+1}(s)&=\dfrac{p_{k+1}(s)}{q_{k+1}(s)}.
       \end{aligned}
 
-#. **Stop** when :math:`p_0(s)=0`; all Cauer elements have been found.
+#. **Stop** when :math:`p_{k+1}(s)=0`; all Cauer elements have been found.
 
 **Why the division always works**
 
@@ -153,7 +167,7 @@ remainder, making the extraction of a single RC pair straightforward.
 
 If only the front section of the structure function is required, terminate
 the division once the cumulative resistance exceeds the target layer, but
-retain the transformed remainder :math:`Z_{k-1}` as the termination model.
+retain the transformed remainder :math:`Z_{k+1}` as the termination model.
 
 **Summary**
 

@@ -122,8 +122,11 @@ Direct step-response fitting
 Set ``opt_method="trf"`` in ``Evaluation.optimization_module`` to fit the
 piecewise-uniform, isothermally terminated line using bounded trust-region
 least squares. The default ``opt_method="Powell"`` uses the
-spectrum-reconvolution objective. The solver predicts the unit-power step directly by inverting
-the line impedance divided by the Laplace variable with 16 fixed Talbot nodes.
+spectrum-reconvolution objective. The line impedance :math:`Z(s)` maps power to temperature rise in
+the Laplace domain. A constant unit step switched on at time zero has
+transform :math:`\int_0^\infty e^{-st}\,dt=1/s` for real :math:`s>0`.
+The output transform is therefore :math:`Z(s)/s`. The solver uses 16 fixed
+Talbot nodes to evaluate the inverse transform and predict the step in time.
 The returned derivative is with respect to natural logarithmic time. The
 reported spectrum still uses ``theo_delta`` and ``theo_time_size``. These
 settings can change how well that spectrum reconvolves to the direct response.
@@ -144,9 +147,21 @@ small change in section parameters. The trust-region solver uses that
 local approximation to propose a bounded change, then evaluates the
 actual step to see how much the error fell.
 
-The fit uses log total resistance, log ratios of section resistances to the
-last resistance, and log section capacitances. This keeps every section
-positive and caps total resistance at 1.3 times the final measured impedance.
+For two sections, let :math:`q=\ln(R_1/R_2)`. Then :math:`R_1=e^qR_2`.
+The sections must add to :math:`R_\mathrm{tot}`, so
+
+.. math::
+
+   R_2=\frac{R_\mathrm{tot}}{1+e^q},\qquad
+   R_1=\frac{R_\mathrm{tot}\,e^q}{1+e^q}.
+
+For example, :math:`q=\ln 2` assigns two thirds to the first section and
+one third to the second. Both stay positive at any finite ratio. PyRth
+uses the same construction for more sections, with one log ratio per
+section relative to the last. It fits the logarithm of each capacitance
+and the log of total resistance divided by the final measured impedance.
+Bounding the latter by :math:`\ln 1.3` caps total resistance at 1.3
+times that measurement.
 The cap assumes that the observation window approaches steady state. The
 Jacobian is obtained by differentiating the RC-line recursion. All samples
 enter the trapezoidal log-time objective. For dense traces the solver evaluates
@@ -168,17 +183,24 @@ contribute to the aggregate. Check the warnings when interpreting the bands.
 Assessing Accuracy
 ------------------
 
-PyRth uses three metrics when comparing optimisation runs to classical
-deconvolution results or to synthetic reference data:
+To read a *cumulative spectrum*, add up the resistance of every branch
+whose log time constant is at or below :math:`\zeta`. For the 1 s and 3 s
+branches with 1 K/W each, the ideal total is zero before :math:`\zeta=0`,
+1 K/W from zero to just below :math:`\ln 3`, then 2 K/W. PyRth compares
+the sampled cumulative curves and the structure curves as follows:
 
-* :math:`m_R` – L2 integral norm of the difference between cumulative
-	time-constant spectra. For bootstrap comparisons, PyRth accumulates each
-	run first and compares the pointwise median with the cumulative reference.
+* :math:`m_R` compares cumulative resistance along the **log-time-constant
+  axis**. PyRth interpolates the two sums on their shared domain,
+  integrates the squared gap, and takes the square root. For bootstrap
+  comparisons it accumulates each run before taking the pointwise median.
 * :math:`m_S` – integral of the absolute logarithmic deviation between
   cumulative structure functions, from the resistance at the theoretical minimum
   capacitance to that at the recovered maximum, truncating at :math:`10^6` J/K.
   PyRth interpolates capacitance linearly, using the cumulative origin at the
-  low end and extending the final theoretical segment if needed.
+  low end and extending the final theoretical segment if needed. For example,
+  if one capacitance is twice the reference throughout a 0.4 K/W interval
+  below the cutoff, that interval contributes :math:`0.4|\ln 2|\approx0.277`
+  K/W to :math:`m_S`.
 * :math:`\Delta R_\Sigma` – absolute difference in total cumulative
 	thermal resistance.
 

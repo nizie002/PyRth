@@ -110,16 +110,21 @@ Compact Foster fitting
 ----------------------
 
 Suppose we want a network small enough to put into a circuit simulator.
-Two branches require four numbers, one height and one time constant per branch. Try time constants of 1 and 3 s. That choice fixes the table
+Two branches require four numbers, one height and one time constant per
+branch. Try time constants of 1 and 3 s. That choice fixes the table
 :math:`A`, so the best allowed heights can be found by a linear fit.
 Now try 1 and 5 s, rebuild the table, and fit both heights again. Compare
 the two sets of prediction errors *after* each has had its best heights.
-This is **variable projection**. The outer search only has to choose times.
+With just the two readings in the example, both choices fit exactly.
+A sufficiently precise reading at 10 s would distinguish them. On a trace we compare the
+errors over all the available fit samples. This is **variable projection**:
+the outer search chooses times, and the inner fit chooses heights.
 
 Set ``deconv_mode="compact_foster"`` and specify the maximum branch count
 with ``compact_order``. Here the time constants move. The fit normalizes
 time by the final recorded time and impedance by the absolute median of the
-last five samples. At each trial :math:`u=(\ln\tau_1,\ldots,\ln\tau_k)`,
+last five samples. For this search write :math:`u_j=\ln(\tau_j/t_\mathrm{last})`.
+At each trial set of log time constants,
 solve a bounded linear least-squares problem for the resistances and use
 its residual in a trust-region search over :math:`u`. Each normalized
 resistance lies in :math:`[0,2]` and the physical response starts from zero.
@@ -131,27 +136,45 @@ constant changes the shape of its column. Re-fitting the heights changes
 how the columns add up. The search needs their combined effect.
 
 Write :math:`E=AR-y` for the vector of sample errors and :math:`A_F` for
-the columns whose heights are free to move. At the best heights,
-:math:`A_F^T E=0`. This follows by differentiating the sum of squared
-errors with respect to each free height. It means any error left over
-is perpendicular to every free column. Now vary one free branch's log time
-:math:`u_j`. Call the change in its shape per unit :math:`u_j`
-:math:`D_j=\partial A_{:j}/\partial u_j`. Holding heights fixed would
-change the error by :math:`D_j R_j`. Re-fitting can absorb the part
-parallel to the free columns. This leaves the first term below.
-The perpendicularity condition must also hold for the *new* columns.
-Differentiating it gives :math:`A_F^T J_j=-e_j(D_j^T E)`, which supplies
-the second term:
+the columns whose heights are free to move between their bounds. At the
+best heights, a small change in any free height has zero first-order effect
+on the sum of squared errors. Differentiating that sum with respect to a
+height gives twice the sum of its column entries times the errors.
+Writing these sums together gives :math:`A_F^T E=0`. Here the superscript
+:math:`T` transposes a table, exchanging its rows and columns.
+
+Consider one free branch. As its time constant increases, its curve rises
+more slowly. Put :math:`q=t/\tau_j`. Then :math:`dq/du_j=-q`, so the change
+in its column :math:`1-e^{-q}` per unit increase in :math:`u_j` is
+:math:`D_j=-q e^{-q}` at each sample. Call the resulting change in all
+sample errors :math:`J_j=\partial E/\partial u_j`. The product rule gives
 
 .. math::
 
-   J_j=(I-A_F A_F^+)D_jR_j -
-        (A_F^+)^T e_j (D_j^T E).
+   J_j=D_j R_j + A_F\frac{\partial R_F}{\partial u_j}.
 
-Here :math:`A_F^+` is the least-squares pseudoinverse. The product
-:math:`A_F A_F^+` projects a vector onto the free columns, and :math:`e_j`
-selects the moving column among them. On an exact fit :math:`E=0`, so the
-second term vanishes. This local calculation holds the active bounds fixed.
+The first term moves the curve at its old height. The second changes the
+heights when we refit them. This second change lies along the free
+columns. The part of :math:`D_j R_j` perpendicular to all those columns
+therefore passes straight through to :math:`J_j`.
+
+For the part *along* the columns, differentiate :math:`A_F^T E=0`. Only
+column :math:`j` changes shape, so the product rule now gives
+:math:`e_j(D_j^T E)+A_F^T J_j=0`. Here :math:`e_j` places the number
+:math:`D_j^T E` in position :math:`j` among the free columns and puts
+zeros elsewhere. Combining the perpendicular and parallel parts gives
+
+.. math::
+
+   J_j=(I-A_F A_F^+)D_jR_j - (A_F^+)^T e_j (D_j^T E).
+
+:math:`I` leaves a vector unchanged. :math:`A_F^+` is the least-squares
+pseudoinverse: it gives the coefficients for a closest fit using the free
+columns. Thus :math:`A_F A_F^+` keeps the part along those columns and
+:math:`I-A_F A_F^+` keeps the rest. The last term is the solution along
+the columns to the differentiated condition above. On an exact fit
+:math:`E=0`, so that correction vanishes. This calculation describes a
+small change for which the same heights remain free and the rank stays fixed.
 
 One evenly spaced start and two deterministic stratified starts share a
 budget of 180 residual evaluations, including refinement of the best start.
@@ -177,12 +200,23 @@ tricube-weighted local quadratic and cubic fits give a bank of linear
 rows for level and slope. Effective support and conditioning checks screen
 the rows.
 
-Let :math:`a^T y` be a candidate and :math:`c^T y` a fixed local reference
-contrast. For fixed rows and noise covariance :math:`\Sigma`,
-:math:`((a-c)^T y)^2-(a-c)^T\Sigma(a-c)` estimates the squared difference
-between their expectations. The method pools this proxy near the query,
-clips negative estimates, and adds the candidate variance
-:math:`a^T\Sigma a`. It combines level and slope risks with slope multiplier
+A row :math:`a` is a list of sample weights. For example,
+:math:`a=(0.5,0.5)` gives :math:`a^T y=(y_1+y_2)/2`. At the same
+location the method makes a reference estimate :math:`c^T y` by linear
+interpolation for a level or a local quartic fit for a slope. Call their
+difference :math:`d=(a-c)^T y`. It includes both a systematic difference
+and measurement noise. For fixed weights the mean square of a noisy
+difference obeys
+
+.. math::
+
+   \mathbb{E}[d^2]=(\mathbb{E}[d])^2+\operatorname{Var}(d),\qquad
+   \operatorname{Var}(d)=(a-c)^T\Sigma(a-c).
+
+This explains the subtraction in the score: :math:`d^2-\operatorname{Var}(d)`
+estimates the squared systematic difference from the reference. PyRth pools
+that estimate over nearby samples, clips negative estimates to zero, and
+adds the candidate's own noise variance :math:`a^T\Sigma a`. It combines level and slope risks with slope multiplier
 :math:`0.85^2` and uses smooth weights over the candidate rows. The
 reference itself can be biased. The resulting score is a local risk proxy
 for bandwidth selection. See `Stein's risk-estimation paper
@@ -208,7 +242,11 @@ K/W to the step. Integrating a nonnegative slope in this way produces a
 step that can flatten or rise. Each column of :math:`F` below accumulates
 the area under one smooth, local slope shape. Its coefficient :math:`a_j`
 sets how much of that shape to use. The second-difference penalty limits
-abrupt changes between neighboring coefficients.
+changes in successive increments. For three adjacent coefficients, compute
+:math:`\Delta^2 a_j=(a_{j+2}-a_{j+1})-(a_{j+1}-a_j)`. The coefficients
+(0, 2, 4) give zero because both increments are 2. For (0, 2, 8) the
+increments are 2 and 6, so this triple contributes :math:`4^2` to the
+sum of squared second differences.
 
 Select ``derivative_method="monotone_spline"``. The slope uses a cubic
 B-spline basis with nonnegative coefficients. For basis functions

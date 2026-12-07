@@ -10,29 +10,26 @@ division gives :math:`C_i=\tau_i/R_i`. For instance, a 1 K/W branch
 with a time constant of 3 s has a capacitance of 3 J/K. See the
 :ref:`two-branch example <two_branch_step>` for the resulting step.
 
-Direct fits already supply these branch resistances. A spectrum expressed
-as a *density* gives resistance per unit of log time constant, so its
-height must be multiplied by its bin width to obtain a branch resistance.
+**From a spectrum bin to a branch**
 
-**Discrete Foster elements**
+A direct Foster fit already gives each branch resistance in K/W. A
+sampled spectrum can instead give a density :math:`r_i` in K/W per unit
+of natural-log time constant. Multiply that density by the bin width
+once to estimate its resistance. For example, a density of 5 across a
+0.2-wide bin gives :math:`R_i=1` K/W. If the bin is centered at a time
+constant of 3 s, the branch has :math:`C_i=3` J/K.
 
-Discretise the spectrum into bins of width :math:`\Delta\zeta_i`
-centred at :math:`\zeta_i=\ln\tau_i` (see
-:ref:`nid_spectrum_to_rc`).  
-For each bin
+In symbols, with :math:`t_0=1\,\mathrm{s}` and
+:math:`\zeta_i=\ln(\tau_i/t_0)`,
 
 .. math::
 
-   R_i = R(\zeta_i)\,\Delta\zeta_i,
-   
-.. math::
+   R_i \approx r_i\,\Delta\zeta_i,\qquad
+   \tau_i=t_0 e^{\zeta_i},\qquad C_i=\tau_i/R_i \quad(R_i>0).
 
-   C_i = \frac{e^{\zeta_i}}{R(\zeta_i)\,\Delta\zeta_i},
-
-
-exactly the formulas used in network identification by deconvolution.
-Every tuple :math:`(R_i,C_i)` corresponds to **one parallel RC branch** whose
-time-constant is :math:`\tau_i=R_iC_i`.
+The Bayesian path has already applied the bin width when it stores
+``time_spec``. A stored entry of 1 K/W therefore supplies a 1 K/W
+branch. See :ref:`nid_bayes_deconv` for the normalization.
 
 **Piece-wise construction of the impedance**
 
@@ -120,7 +117,11 @@ impedance can also be written in *pole–zero* form
      \qquad
      Z(\infty)=0,
 
-  matching the expected behaviour of a purely diffusive thermal path.
+  The infinity in :math:`R_\infty` refers to **elapsed time**: the step
+  eventually reaches the sum of all the branch heights. A steady input
+  corresponds to :math:`s=0`, where each term :math:`R_i/(1+s\tau_i)`
+  reduces to :math:`R_i`. At large positive :math:`s`, which probes
+  very short times, every term instead tends to zero.
 
 Pole spacing describes modal time scales. Even one uniform diffusion line
 has many poles. Identifying material boundaries requires independent

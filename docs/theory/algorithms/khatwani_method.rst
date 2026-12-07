@@ -7,8 +7,8 @@ Khatwani's Method
 straight into the :math:`H_k,h_k` continued fraction (Equation :eq:`eq:simpler_form` of the
 :ref:`J-fraction` page).  The scheme relies only on
 
-1. The first :math:`2N` **Markov parameters** (Maclaurin coefficients) of
-   :math:`Z(s)`,
+1. The first :math:`2N` high-frequency expansion coefficients of :math:`Z(s)`, called
+   **Markov parameters**,
 2. A fast **polynomial inverse** built by Newton doubling,
 3. A triangular **calculation table** that yields :math:`H_i, h_i`.
 
@@ -30,26 +30,28 @@ Start from the rational form (same as Equation :eq:`eq:rational_impedance` earli
 Markov parameters
 -------------------
 
-Expand about :math:`s=\infty` (equivalently :math:`t=1/s\to 0`):
+Introduce a reciprocal variable :math:`u=1/s`. Large positive :math:`s`
+now corresponds to :math:`u` close to zero. The Markov parameters
+:math:`y_i` are the coefficients in the power series
 
 .. math::
    :label: eq:markov_expansion
 
-   Z(s)=\sum_{i=1}^{\infty}\frac{y_i}{s^{\,i}}
-        =\sum_{i=1}^{\infty}y_i t^{\,i} .
+   Z(1/u)=y_1u+y_2u^2+\cdots.
 
-Write :math:`Z(t)` explicitly by dividing numerator and denominator by
-:math:`\beta_N` and reversing the order of coefficients
+To obtain these coefficients, substitute :math:`s=1/u` in the rational
+impedance. Multiply top and bottom by :math:`u^N/\beta_N` to clear all
+negative powers and make the constant denominator term one. For the
+:ref:`two-branch example <worked_cauer_conversion>` this changes
+:math:`(2+4s)/(1+4s+3s^2)` into
+:math:`[(4/3)u+(2/3)u^2]/[1+(4/3)u+(1/3)u^2]`. Comparing the
+coefficients of :math:`u` gives :math:`y_1=4/3`. For a general network,
 
 .. math::
    :label: eq:zt_expanded
 
-   \begin{aligned}
-   Z(t)&=
-   \frac{
-     \gamma_1 t+\gamma_2 t^2+\dots+\gamma_{N-1}t^{N-1}+\gamma_N t^{N}}
-        {1+\delta_1 t+\dots+\delta_{N-1}t^{N-1}+\delta_N t^{N}} ,
-   \end{aligned}
+   Z(1/u)=\frac{\gamma_1 u+\gamma_2 u^2+\cdots+\gamma_N u^N}
+                {1+\delta_1 u+\delta_2 u^2+\cdots+\delta_N u^N},
 
 where the new coefficients are
 
@@ -72,45 +74,50 @@ Let
 .. math::
    :label: eq:poly_p
 
-   P(t)=1+\delta_1 t+\dots+\delta_N t^N .
+   P(u)=1+\delta_1 u+\dots+\delta_N u^N .
 
-We need :math:`Q(t)=P(t)^{-1}` accurate up to degree :math:`2N` so that
-:math:`Z(t)=Q(t)\,(\gamma_1 t+\dots+\gamma_N t^N)` reproduces the first
+We need :math:`Q(u)=P(u)^{-1}` accurate up to degree :math:`2N` so that
+:math:`Z(1/u)=Q(u)\,(\gamma_1 u+\dots+\gamma_N u^N)` reproduces the first
 :math:`2N` Markov parameters.
 
 For any integer :math:`i` we call
-:math:`Q_i(t)` an :math:`i`-degree inverse if
+:math:`Q_i(u)` an inverse accurate through power :math:`i-1` if
 
 .. math::
    :label: eq:i_degree_inverse
 
-   P(t)\,Q_i(t)=1+\mathcal O\!\bigl(t^{\,i}\bigr) .
+   P(u)\,Q_i(u)=1+\mathcal O\!\bigl(u^{\,i}\bigr) .
 
-Set :math:`Q_1(t)=1` .  With
+Set :math:`Q_1(u)=1`. With
 
 .. math::
    :label: eq:error_term
 
-   E_i(t)=\frac{P(t)\,Q_i(t)-1}{t^{\,i}}
+   E_i(u)=\frac{P(u)\,Q_i(u)-1}{u^{\,i}}
 
-we obtain the **doubling update**
+the product error is :math:`P Q_i-1=u^i E_i`. Multiply the old inverse
+by :math:`1-u^i E_i`. The two opposite linear error terms cancel because
+:math:`(1+u^i E_i)(1-u^i E_i)=1-u^{2i}E_i^2`. The error now starts at
+twice the previous power. This gives the **doubling update**
 
 .. math::
    :label: eq:doubling_update
 
    \begin{aligned}
-   Q_{2i}(t)&=Q_i(t)-t^{\,i}\,E_i(t)\,Q_i(t) ,\\
-   E_{2i}(t)&=-\bigl[E_i(t)\bigr]^{2} .
+   Q_{2i}(u)&=Q_i(u)-u^{\,i}\,E_i(u)\,Q_i(u) ,\\
+   E_{2i}(u)&=-\bigl[E_i(u)\bigr]^{2} .
    \end{aligned}
 
-Iterate until the degree exceeds :math:`2N`; multiply
-:math:`Q_{2N}(t)` with the numerator polynomial to read off the
-Markov parameters :math:`y_1,\,\dots,\,y_{2N}` .
+Double the index :math:`i` until :math:`i\ge 2N`. Multiply that
+:math:`Q_i(u)` by the numerator and keep the coefficients of :math:`u`
+through :math:`u^{2N}`. These are the required Markov parameters.
+The numerator starts with :math:`u`, so an inverse error starting at
+:math:`u^i` first affects the product at :math:`u^{i+1}`.
 
 Triangular calculation table
 ----------------------------
 
-The table shows the minimum columns needed in each row, with indices starting at one.
+The table shows the needed columns with indices starting at one. Unfilled entries are zero.
 PyRth carries two extra columns because it seeds the second row with :math:`2N+2` Markov parameters.
 
 .. math::

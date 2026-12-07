@@ -60,9 +60,24 @@ Seed rows
 Iterative filling rule
 --------------------------
 
-The seeded numerator row :math:`A_{1,j}` is retained.  First compute the
-first :math:`B` row from it, then for :math:`i = 2,3,\dots,N` and
-:math:`j = 1,2,\dots` fill the paired rows.
+First form :math:`B_1` from the two known rows. Scale the numerator
+row by :math:`A_{0,1}/A_{1,1}` so its first entry matches that of the
+denominator row. Subtract the rows. The leading entry cancels; drop that
+entry and keep the rest:
+
+.. math::
+
+   B_{1,j}=A_{0,j+1}-(A_{0,1}/A_{1,1})A_{1,j+1},\qquad 1\le j\le N.
+
+For the :ref:`worked example <worked_cauer_conversion>` the denominator
+coefficients in descending order are (3, 4, 1) and the numerator
+coefficients, padded with zero, are (4, 2, 0). The multiplier is
+:math:`3/4`, so the first subtraction gives (0, 2.5, 1). The first
+:math:`B` row is (2.5, 1). Scaling both input rows by the same factor,
+as the implementation does, leaves the coefficient ratios unchanged.
+
+For :math:`i=2,\ldots,N` and :math:`j=1,\ldots,N+1-i`, repeat this
+cancellation with the most recent rows:
 
 .. math::
    :label: sobhy_iterative_a
