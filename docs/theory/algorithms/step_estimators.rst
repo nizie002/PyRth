@@ -31,6 +31,8 @@ The standard fit returns the step and the log-time slope from the same
 branch parameters. Dividing the latter by time gives the ordinary impulse
 response used for temperature prediction.
 
+.. _dense_ridge_fit:
+
 Dense passive ridge
 -------------------
 
@@ -75,15 +77,52 @@ under :ref:`ridge_penalty_selection`. For explicit ``deconv_mode="ridge"``
 the same fit uses a fixed penalty. The grid spans :math:`x_1-1` to
 :math:`x_n+1` in log time, with target spacing 0.12 and 20--320 candidates.
 
-Use ``ridge_penalty`` to set the base :math:`\lambda`. The unweighted
-preset uses 0.002. Set ``ridge_observability_weighted=True`` to use the
-weighted preset, whose base is 0.006. Let :math:`P` subtract the sample mean. With
+**Solve for one branch by hand.** Suppose one time constant is known.
+Record the step at :math:`t=\tau\ln 2,\tau\ln 4,\tau\ln 8`. The fractions
+completed by these times are :math:`a=(1/2,3/4,7/8)`. For a true height
+of 2 K/W the three readings are :math:`y=2a`. Suppose we try a height
+:math:`R`. The cost for this single column is the mean squared error plus
+:math:`\lambda^2 R^2`. Differentiating with respect to the height gives
+
+.. math::
+
+   0=\frac{2}{n}\sum_i a_i(a_iR-y_i)+2\lambda^2R
+   \quad\Longrightarrow\quad
+   R=\max\!\left(0,\frac{\sum_i a_i y_i}{\sum_i a_i^2+n\lambda^2}\right).
+
+The maximum enforces a passive branch: a negative unconstrained optimum
+is replaced by zero. Here :math:`\sum a_i^2=101/64` and
+:math:`\sum a_i y_i=202/64`. With no penalty the height is 2 K/W. To
+make the effect visible by hand, try :math:`\lambda=1/4`. The denominator
+grows by :math:`3/16` and the estimate shrinks to
+:math:`202/113\approx1.788` K/W. The package presets below use much smaller
+penalties. With many branches their predictions overlap, so their heights
+must be fitted together. PyRth appends one extra equation per branch with
+residual :math:`\lambda_j R_j` to the data residuals
+:math:`(AR-y)/\sqrt n`. The sum of squares of these stacked rows is exactly
+the stated objective. A nonnegative least-squares solver chooses the heights.
+
+**How the optional weights change this fit.** With explicit
+``deconv_mode="ridge"``, the default base penalty is 0.002 for the
+unweighted fit and 0.006 when ``ridge_observability_weighted=True``.
+Set ``ridge_penalty`` to supply the base :math:`\lambda` yourself.
+Let :math:`P` subtract the sample mean. With
 :math:`s_j=\|P A_{:j}\|_2/\sqrt{n}` the weight is
 
 .. math::
 
    \lambda_j = \lambda\left[
    1+4\max\left(\frac{0.3}{\max(s_j,0.03)}-1,0\right)\right].
+
+To compute :math:`s_j`, take the column's completed fractions, subtract
+their mean, then take the root mean square. This measures how much of
+that branch's *shape* the timestamps resolve. At :math:`s_j=0.30` the
+multiplier is 1. At :math:`s_j=0.15` it is :math:`1+4(2-1)=5`. Thus a
+base of 0.006 becomes 0.030 for this branch. The squared penalty for
+the same proposed resistance is 25 times as large. These weights apply
+to candidate branch heights. Each data residual keeps its original
+weight. With ``deconv_mode="auto"``, enabling these weights applies them
+to the base penalty selected for that trace or explicitly supplied.
 
 A very fast branch can have almost the same value at every measured time.
 A very slow branch can also vary little because little of its rise is
@@ -124,6 +163,8 @@ For long traces PyRth reduces blocks of the least-squares matrix to a QR
 factor. Orthogonal transformations preserve the residual norm, and the
 nonnegative optimization still acts on the same resistance coefficients.
 
+.. _compact_foster_fit:
+
 Compact Foster fitting
 ----------------------
 
@@ -134,8 +175,11 @@ branch. Try time constants of 1 and 3 s. That choice fixes the table
 Now try 1 and 5 s, rebuild the table, and fit both heights again. Compare
 the two sets of prediction errors *after* each has had its best heights.
 With just the two readings in the example, both choices fit exactly.
-A sufficiently precise reading at 10 s would distinguish them. On a trace we compare the
-errors over all the available fit samples. This is **variable projection**:
+Suppose the additional 10 s reading is 1.96428 K/W, the original
+model's prediction to five decimal places. Refit **both** heights to
+all three unrounded readings. The 1 and 5 s trial now gives 1.242 and
+0.844 K/W with RMS error 0.0184 K/W. The 1 and 3 s trial gives
+1 K/W each and reproduces all three readings. This is **variable projection**:
 the outer search chooses times, and the inner fit chooses heights.
 
 Set ``deconv_mode="compact_foster"`` and specify the maximum branch count
@@ -146,6 +190,10 @@ At each trial set of log time constants,
 solve a bounded linear least-squares problem for the resistances and use
 its residual in a trust-region search over :math:`u`. Each normalized
 resistance lies in :math:`[0,2]` and the physical response starts from zero.
+In seconds the search spans
+:math:`\max(5\times10^{-7}\,t_\mathrm{last},t_\mathrm{first}/e)
+\le \tau_j\le e^{0.7}t_\mathrm{last}`. Even its slowest candidate thus
+has a time constant of at most about twice the final measurement time.
 
 **How does the search know which way to move a time constant?** It uses a
 Jacobian, a table showing how each sample error responds to a small change
@@ -200,6 +248,8 @@ Inactive branches are removed before Cauer conversion. The returned model report
 ``step_fit_evaluations`` and ``step_fit_converged``. See the original
 `variable projection paper <https://doi.org/10.1137/0710036>`_.
 
+.. _covariance_lowess_fit:
+
 Covariance-aware LOWESS
 -----------------------
 
@@ -216,7 +266,12 @@ Select ``derivative_method="covariance_lowess"`` with a derivative-based
 inverse such as Bayesian deconvolution. On the native log-time samples,
 tricube-weighted local quadratic and cubic fits give a bank of linear
 rows for level and slope. Effective support and conditioning checks screen
-the rows.
+the rows. At a query :math:`x_*` with trial radius :math:`B`, put
+:math:`u=(x-x_*)/B`. A polynomial fitted on this scaled axis has the form
+:math:`p(u)=c_0+c_1u+c_2u^2+\cdots`. At the query, :math:`u=0`. Its level
+is therefore :math:`c_0` and, since :math:`du/dx=1/B`, its slope is
+:math:`c_1/B`. With times and weights fixed, both are linear combinations
+of the measured levels. These are the level and slope *rows*.
 
 A row :math:`a` is a list of sample weights. For example,
 :math:`a=(0.5,0.5)` gives :math:`a^T y=(y_1+y_2)/2`. At the same
@@ -234,20 +289,60 @@ difference obeys
 This explains the subtraction in the score: :math:`d^2-\operatorname{Var}(d)`
 estimates the squared systematic difference from the reference. PyRth pools
 that estimate over nearby samples, clips negative estimates to zero, and
-adds the candidate's own noise variance :math:`a^T\Sigma a`. It combines level and slope risks with slope multiplier
-:math:`0.85^2` and uses smooth weights over the candidate rows. The
-reference itself can be biased. The resulting score is a local risk proxy
-for bandwidth selection. See `Stein's risk-estimation paper
+adds the candidate's own noise variance :math:`a^T\Sigma a`. For a
+two-reading example, take a mean :math:`a=(1/2,1/2)` and compare it with
+the first reading :math:`c=(1,0)`. Suppose both errors have variance
+:math:`\sigma^2` and correlation :math:`\rho`. Expanding the weighted
+sums gives
+
+.. math::
+
+   \operatorname{Var}[(y_1+y_2)/2]=\tfrac12\sigma^2(1+\rho),\qquad
+   \operatorname{Var}[(y_2-y_1)/2]=\tfrac12\sigma^2(1-\rho).
+
+When :math:`\rho` is close to one, the readings can agree closely even
+though the mean still contains nearly all their common noise. This is
+why both variances enter the score. In general the difference has
+variance :math:`a^T\Sigma a+c^T\Sigma c-2a^T\Sigma c`. The last term
+accounts for the fact that candidate and reference use the same readings.
+The reference itself can be biased. The resulting score is a local risk
+proxy for bandwidth selection. See `Stein's risk-estimation paper
 <https://doi.org/10.1214/aos/1176345632>`_.
 
-Short disjoint blocks supply contrasts that annihilate local cubic trends.
-Their projected likelihood selects a white or correlated noise model, with
-optional smoothly varying marginal deviation. A PCHIP interpolant joins
-the selected slopes. Integrating it supplies the level, and the derivative
-of the smooth residual correction is added to the slope. Set
-``smooth_derivative_endpoints=True`` with this front end for a tapered,
-integrated correction at the ends. Bayesian inversion receives the
-nonnegative part of the coherent slope on its padded uniform grid.
+To estimate :math:`\Sigma` from one trace, the algorithm divides short
+stretches of data into blocks. Within each block it forms weighted sums
+that vanish for any cubic trend. For example, on equally spaced samples
+the weights :math:`(1,-4,6,-4,1)` cancel a constant, linear, quadratic or
+cubic signal. On the actual timestamps PyRth constructs such contrasts
+from the local polynomial basis. It compares their scatter under
+independent noise and positively correlated noise, allowing the noise
+amplitude to vary across the trace. The fitted covariance enters the
+risk calculation. Nearby level and slope estimates still come from the
+tricube-weighted polynomial fits.
+
+At each query, call the estimated risks of candidate :math:`j` for the
+level and slope :math:`L_j` and :math:`G_j`. The method assigns cost
+:math:`K_j=L_j+0.85^2 G_j`. With :math:`K_*` the lowest eligible cost and
+:math:`s` the estimated noise standard deviation at the query, set
+:math:`T=0.42(K_*+0.12s^2)`. Each eligible candidate gets weight
+
+.. math::
+
+   p_j=\frac{\exp[-(K_j-K_*)/T]}{\sum_l\exp[-(K_l-K_*)/T]}.
+
+Two candidates with equal costs get equal weights. If one costs an extra
+:math:`T\ln 2` it receives half the weight of the better candidate. The
+same :math:`p_j` multiply the candidates' levels and slopes. A
+shape-preserving cubic interpolant joins the blended slopes. Integrating
+gives a level curve. A smooth correction
+fitted to its level residuals is added to that curve and its derivative
+to the slope. With ``smooth_derivative_endpoints=True``, the difference
+between a smoothed slope and the original is tapered to zero towards the
+interior and integrated from the join. This keeps the level and slope
+consistent at the join. Bayesian inversion receives the nonnegative part
+of the slope on its padded uniform grid.
+
+.. _monotone_spline_fit:
 
 Integrated monotone spline
 --------------------------
@@ -269,7 +364,12 @@ sum of squared second differences.
 Select ``derivative_method="monotone_spline"``. The slope uses a cubic
 B-spline basis with nonnegative coefficients. For basis functions
 :math:`B_j(x)` define :math:`F_{ij}=\int_{x_1}^{x_i}B_j(u)\,du`. Profiling
-a constant gives the fit
+a constant means that for any trial coefficients the best starting
+level is :math:`b=\overline{y-Fa}`: subtract the accumulated rise from
+each reading and average what remains. The step at a sample is then
+:math:`b+\sum_j F_{ij}a_j`. For example, a 0.50 K/W starting level plus
+the 0.347 K/W integrated rise above gives 0.847 K/W at 2 s. Centering
+the level residuals (the operation :math:`P`) gives the fit
 
 .. math::
 
@@ -299,8 +399,10 @@ the scale of one reading. The square root in the general formula does the
 same for unequal spacing. PyRth uses a median-based estimate of the size
 of these discrepancies to choose the penalty.
 
-``deconv_mode="auto"`` fits one dense passive spectrum on the supplied
-timestamps. The same estimator handles regular and thin log-time traces
+With ``deconv_mode="auto"`` and ``derivative_method="auto"`` (the package
+defaults), PyRth fits one dense passive spectrum on the supplied timestamps.
+Specifying a derivative front end while leaving the deconvolution mode
+automatic routes its slope to Bayesian inversion instead. The same estimator handles regular and thin log-time traces
 for prediction or Cauer recovery. With no explicit ``ridge_penalty``,
 the default sets :math:`\lambda=0.006` for a noise proxy at or above 0.4%
 of the measured impedance range and :math:`\lambda=0.002` below it.
@@ -316,6 +418,17 @@ and estimated noise fraction are
    \widehat f =
    \frac{1.4826\,\operatorname{median}_i|u_i-\operatorname{median}_j u_j|}
         {\max_i y_i-\min_i y_i}.
+
+To carry the calculation through to a decision, take five equally
+log-spaced readings of (1.00, 1.10, 1.22, 1.32, 1.42) K/W. The three
+middle-minus-neighbor discrepancies are :math:`(-0.01,0.01,0)` K/W.
+After dividing by :math:`\sqrt{1.5}` their median is zero and their
+median absolute deviation is :math:`0.01/\sqrt{1.5}` K/W. The factor
+1.4826 puts this median-based measure on the scale of a Gaussian standard
+deviation. Relative to the observed 0.42 K/W rise the estimate is
+:math:`1.4826(0.01)/(\sqrt{1.5}\,0.42)=2.88\%`. PyRth selects 0.006.
+Repeating with (1.00, 1.10, 1.202, 1.302, 1.402) gives 0.301% and
+selects 0.002. This rule chooses between two strengths of the same fit.
 
 The denominator of :math:`u_i` accounts for the three independent
 sample errors when the signal is locally linear. Curvature can raise
@@ -353,8 +466,10 @@ Explicit LOWESS/SURE
 --------------------
 
 Use ``derivative_method="tuned_lowess_sure"`` for the repaired
-first-order LOWESS/SURE window selector. It has a 35-sample minimum,
-half-span bounds of 0.35--3.0 natural-log units, and analytic leverage.
+first-order LOWESS/SURE window selector. It uses half-span bounds of 0.35--3.0 natural-log units
+and analytic leverage. It targets at least 35 samples per window, capped
+at the trace length. The tuned front end requires at least four distinct,
+strictly increasing timestamps.
 Set ``expected_var`` to the noise standard deviation in impedance units.
 The low-noise setting reduces the SURE variance penalty, which can favor
 narrower windows when the sampling provides sufficient local support.

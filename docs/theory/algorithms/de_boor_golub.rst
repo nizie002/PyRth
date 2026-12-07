@@ -2,190 +2,144 @@
 
 de Boor–Golub Algorithm
 =======================
-The **de Boor–Golub algorithm** (BG) offers a third,
-numerically elegant route from the Foster ladder to
-the *series* Cauer ladder.
-Unlike long-division, Khatwani, or Sobhy, BG works directly with the
-**poles and weights** of the Foster impedance and evaluates basis
-polynomials at its poles.
-The version given here follows Parthasarathy & Feldman, with the algebra
-simplified for network identification by deconvolution (NID).
 
+The **de Boor–Golub algorithm** builds the Cauer ladder from the poles
+and weights of the Foster impedance. Each step constructs a polynomial
+that is orthogonal to the preceding ones when evaluated at the poles.
+The resulting three-term recurrence gives the same tridiagonal
+coefficients as the :ref:`J-fraction <J-fraction>`. This presentation
+follows the Parthasarathy and Feldman formulation for RC networks.
+See `Tridiagonal Approaches for Network Identification by Deconvolution
+<https://doi.org/10.1109/THERMINIC60375.2023.10325879>`_.
 
-Two equivalent forms of the impedance
------------------------------------------
-* **S-fraction** (Cauer ladder with alternating thermal capacitances
-  :math:`k_{1},k_{3},\dots` and resistances :math:`k_{2},k_{4},\dots`):
+Foster poles and weights
+------------------------
 
-  .. math:: 
-     :label: eq_s_fraction
+Write each Foster branch in partial-fraction form. With :math:`N`
+distinct branches, write the pole locations as :math:`x_k` and the
+positive weights as :math:`w_k`.
 
-     Z(s)=
-     \cfrac{1}{
-       k_{1}s+\cfrac{1}{
-       k_{2}+\cfrac{1}{
-       \ddots+\cfrac{1}{k_{2N+1}s+1/k_{2N+2}}}}}
+.. math::
 
-  See also the J-fraction to S-fraction conversion in :ref:`J-fraction`.
+   Z(s)=\sum_{k=1}^{N}\frac{w_k}{s-x_k},\qquad
+   x_k=-\frac{1}{R_k C_k},\qquad w_k=\frac{1}{C_k}.
 
-* **Pole–zero product**
+Use the weights to define a dot product of two polynomials evaluated
+at those poles. For a polynomial :math:`B_j`, call its squared length
+:math:`n_j`.
 
-  .. math::
-     :label: eq_pole_zero
+.. math::
 
-     Z(s)=
-     \left(\sum_i R_i\right)\;
-     \frac{\displaystyle\prod_{k=1}^{N}\bigl(1+s/z_{k}\bigr)}
-          {\displaystyle\prod_{k=0}^{N}\bigl(1+s/s_{k}\bigr)}
-     \;=\;
-     \frac{1}{k_{1}}\,
-     \frac{A_{N}(s)}{B_{N+1}(s)}
+   \langle f,g\rangle=\sum_{k=1}^{N} w_k f(x_k)g(x_k),\qquad
+   n_j=\langle B_j,B_j\rangle.
 
-  where :math:`A_N,B_{N+1}` are monic, the poles lie at :math:`-s_{0},\dots,-s_{N}` and the zeros at
-  :math:`-z_{1},\dots,-z_{N}`. For details on the pole-zero representation in the Foster network, see :ref:`nid_foster_network`.
+A polynomial of degree less than :math:`N` cannot vanish on all
+:math:`N` distinct poles unless it is zero, so its squared length is
+positive. PyRth combines exactly repeated time constants before
+constructing this basis. A single distinct pole gives one RC pair.
 
-Recurrence relation
+Deriving the three-term recurrence
 ----------------------------------
 
-Comparing :eq:`eq_s_fraction` and :eq:`eq_pole_zero` yields a three-term recurrence for
-:math:`B_{n}(s)`:
+Start with :math:`B_0(s)=1`. To construct :math:`B_{j+1}`, multiply
+:math:`B_j` by :math:`s` and subtract its projections onto the preceding
+polynomials. The result is **monic**, meaning that the coefficient of
+its highest power is one. Multiplying by :math:`s` is symmetric under
+the weighted product, since :math:`\langle sf,g\rangle=\langle f,sg\rangle`.
+For :math:`i\le j-2`, the polynomial :math:`sB_i` has degree below
+:math:`j`, so :math:`\langle s B_j,B_i\rangle=0`. Only the projections
+onto :math:`B_j` and :math:`B_{j-1}` can survive.
+
+The first projection has coefficient :math:`\langle sB_j,B_j\rangle/n_j`.
+For the second, :math:`sB_{j-1}` is monic of degree :math:`j`, so its
+projection onto :math:`B_j` is exactly :math:`B_j` itself. Therefore
+:math:`\langle sB_j,B_{j-1}\rangle=\langle B_j,sB_{j-1}\rangle=n_j`.
+The update is
 
 .. math::
-   :label: eq_recurrence
 
    \begin{aligned}
-   B_{1}(s)&=(s+\lambda_{0})B_{0}(s),\\
-   B_{n}(s)&=(s+\lambda_{n-1}+\mu_{n-1})B_{n-1}(s)
-            -\lambda_{n-2}\mu_{n-1}B_{n-2}(s),
-            && n=2,\dots,N,\\
-   B_{N+1}(s)&=(s+\lambda_N+\mu_{N})B_{N}(s)-\lambda_{N-1}\mu_{N}B_{N-1}(s).
+   d_j &=-\frac{\langle sB_j,B_j\rangle}{n_j}, &
+   e_j &=\frac{n_j}{n_{j-1}}\quad(j\ge 1),\\
+   B_1(s)&=s+d_0, &
+   B_{j+1}(s)&=(s+d_j)B_j(s)-e_jB_{j-1}(s)\quad(j\ge 1).
    \end{aligned}
 
-The unknown scalars :math:`\lambda_{n}` and :math:`\mu_{n}` are determined
-on the fly by the scalar products that fix :math:`\lambda_{n}` and :math:`\mu_{n}`.
+Why these coefficients preserve the impedance
+----------------------------------------------
 
-Define the weighted inner products
+In coordinates indexed by the poles, multiplication by the negative
+pole location is the diagonal matrix :math:`\operatorname{diag}(-x_k)`.
+The initial source in these coordinates is :math:`q_k=\sqrt{w_k}`.
+A normalized polynomial :math:`B_j/\sqrt{n_j}` corresponds to the
+vector with entries :math:`\sqrt{w_k}B_j(x_k)/\sqrt{n_j}`. These
+vectors form an orthonormal basis, and the first one is
+:math:`\mathbf q/\sqrt{n_0}`.
 
-.. math::
-   :label: eq_inner_product_norm
-
-   \begin{aligned}
-   \langle B_{n},B_{n}\rangle &=\sum_{k=0}^{N} B_{n}^{2}(-s_{k})\,w_{0k}
-   \end{aligned}
-
-.. math::
-   :label: eq_inner_product_moment
-
-   \begin{aligned}
-   \langle sB_{n},B_{n}\rangle &=\sum_{k=0}^{N} (-s_{k})\,B_{n}^{2}(-s_{k})\,w_{0k}
-   \end{aligned}
-
-Then:
+The recurrence expresses multiplication by the negative pole location
+in that basis as a tridiagonal matrix :math:`T` with diagonal
+:math:`d_0,\ldots,d_{N-1}` and off-diagonal entries
+:math:`-\sqrt{e_1},\ldots,-\sqrt{e_{N-1}}`. The same sum of weighted
+reciprocals now reads
 
 .. math::
-   :label: eq_lambda_mu_product
 
-   \begin{aligned}
-   \lambda_{n-1}\mu_{n}&=\frac{\langle B_{n},B_{n}\rangle}
-                              {\langle B_{n-1},B_{n-1}\rangle},
-                              && n=1,\dots,N
-   \end{aligned}\,.
+   Z(s)=\mathbf q^\top(sI+\operatorname{diag}(-x_k))^{-1}\mathbf q
+       =n_0\,\mathbf e_1^\top(sI+T)^{-1}\mathbf e_1,
 
-.. math::
-   :label: eq_lambda_mu_sum
+where :math:`\mathbf e_1=(1,0,\ldots,0)^\top` selects the first
+basis coordinate. Eliminating
+later coordinates from this tridiagonal system gives the J-fraction
+with :math:`a_1^2=n_0`, :math:`b_{j+1}=-d_j`, and
+:math:`a_{j+1}^2=e_j` for :math:`j\ge 1`.
 
-   \begin{aligned}
-   \lambda_{n}+\mu_{n}&=-\frac{\langle sB_{n},B_{n}\rangle}
-                             {\langle B_{n},B_{n}\rangle},
-                              && n=1,\dots,N
-   \end{aligned}
+Recovering the Cauer elements
+-----------------------------
 
-
-For a general pole–zero form the weights :math:`w_{0k}` are
+Divide the conductances entering and leaving node :math:`j+1` by
+that node's capacity :math:`C'_{j+1}`. Call the resulting rates
+:math:`\mu_j` and :math:`\lambda_j`, respectively. Equation
+:eq:`eq:j_cauer_coefficients` gives the relations
 
 .. math::
-   :label: eq_weights
 
-   w_{0k}=\frac{A_{N}(-s_{k})}{k_1 B_{N+1}'(-s_{k})}
-          =
-   \frac{\displaystyle\prod_{i=1}^{N}(z_{i}-s_{k})}
-        {k_1\displaystyle\prod_{i=0,i\ne k}^{N}(s_{i}-s_{k})}\,.
+   \mu_0=0,\qquad \lambda_0=d_0,\qquad
+   \mu_j=\frac{e_j}{\lambda_{j-1}},\qquad \lambda_j=d_j-\mu_j.
 
-With the Foster sum
-
-.. math::
-   :label: eq_foster_sum
-
-   Z(s)=\sum_{k=0}^{N}\frac{w_{0k}}{s+s_{k}}
-
-the positive pole rates are :math:`s_{k}=1/(R_{k}C_{k})`
-and the weights are simply :math:`w_{0k}=1/C_{k}`— 
-no zeros need to be computed.
-
-Initial value
--------------
-Start the iteration with
+Indeed, :math:`d_j=\lambda_j+\mu_j` and
+:math:`e_j=\lambda_{j-1}\mu_j`: both rates in the product use the
+same conductance, divided by the capacities on either side of that
+resistor. Recover the elements in order with
 
 .. math::
-   :label: eq_initial_values
 
-   B_{0}(s)=1,\qquad
-   \lambda_{0}=\frac{\sum_{k=0}^{N}s_{k}w_{0k}}{\sum_{k=0}^{N}w_{0k}}
+   C'_1=\frac{1}{n_0},\qquad
+   R'_j=\frac{1}{\lambda_{j-1} C'_j},\qquad
+   C'_{j+1}=\frac{1}{\mu_j R'_j}\quad(1\le j<N).
 
-Recovering the Cauer coefficients
--------------------------------------
-Once all :math:`\lambda_{n},\mu_{n}` are known the ladder elements follow:
+PyRth forms the polynomials and evaluates the weighted products in
+MPFR arithmetic. After computing :math:`C'_N`, it obtains the last
+resistance by subtracting the earlier Cauer resistances from the
+Foster total :math:`Z(0)=\sum_k R_k`. This lets the implementation stop
+before calculating :math:`d_{N-1}` and :math:`\lambda_{N-1}`.
+
+Two-branch calculation
+----------------------
+
+For :ref:`the two-branch example <worked_cauer_conversion>`, the poles
+are :math:`-1` and :math:`-1/3` and the weights are :math:`1` and
+:math:`1/3`. Thus :math:`n_0=4/3` and
+:math:`d_0=[1+(1/3)(1/3)]/(4/3)=5/6`.
+The polynomial :math:`B_1(s)=s+5/6` gives the two values
+:math:`B_1(-1)=-1/6` and :math:`B_1(-1/3)=1/2`. Hence
 
 .. math::
-   :label: eq_cauer_k1_k2
 
-   \begin{aligned}
-   k_{1}&=\frac{1}{\sum_{k=0}^{N}w_{0k}},                                     & 
-   k_{2}&=\frac{1}{k_{1}\lambda_{0}}
-   \end{aligned}
+   n_1=1/36+(1/3)(1/4)=1/9,\qquad
+   e_1=(1/9)/(4/3)=1/12,\qquad
+   \mu_1=(1/12)/(5/6)=1/10.
 
-.. math::
-   :label: eq_cauer_k2n_k2n1
-
-   \begin{aligned}
-   k_{2n}&=\frac{\mu_{1}\mu_{2}\cdots\mu_{n-1}}
-                {k_{1}\lambda_{0}\lambda_{1}\cdots\lambda_{n-1}},      & 
-   k_{2n+1}&=\frac{k_{1}\lambda_{0}\lambda_{1}\cdots\lambda_{n-1}}
-                  {\mu_{1}\mu_{2}\cdots\mu_{n}},               
-                                                     \quad n=1,\dots,N
-   \end{aligned}
-
-Here :math:`k_{2n}` are **thermal resistances**,
-:math:`k_{2n+1}` the **thermal capacitances**.
-
-Algorithm summary
----------------------
-
-.. admonition:: de Boor-Golub Algorithm for Foster-to-Cauer Conversion
-
-    **Input:** Distinct positive Foster pole rates :math:`s_k = 1/(R_k C_k)` and weights :math:`w_{0k} = 1/C_k`
-    
-    **Output:** Cauer ladder elements :math:`\{k_1 \ldots k_{2N+2}\}`
-    
-    #. :math:`\lambda_0 = \frac{\sum_{k=0}^{N}s_k w_{0k}}{\sum_{k=0}^{N}w_{0k}}`  (weighted mean of rates)
-    #. :math:`B_0(s) = 1`
-    #. :math:`B_1(s) = s+\lambda_0`
-    #. **for** :math:`n = 1 \ldots N` **do**
-        
-        #. Compute :math:`\langle B_n,B_n \rangle` and :math:`\langle sB_n,B_n \rangle`
-        #. :math:`\lambda_{n-1} \mu_n = \frac{\langle B_n,B_n \rangle}{\langle B_{n-1},B_{n-1} \rangle}`
-        #. :math:`\lambda_n + \mu_n = -\frac{\langle sB_n,B_n \rangle}{\langle B_n,B_n \rangle}`
-        #. Solve for :math:`\lambda_n, \mu_n` from the two equations above
-        #. :math:`B_{n+1}(s) = (s+\lambda_n+\mu_n)B_n(s) - \lambda_{n-1}\mu_n B_{n-1}(s)`
-        
-    #. **end for**
-    #. Compute Cauer elements:
-        
-        #. :math:`k_1 = \frac{1}{\sum_{k=0}^{N}w_{0k}}`
-        #. :math:`k_2 = \frac{1}{k_1\lambda_0}`
-        #. For :math:`n = 1 \ldots N`:
-            
-            #. :math:`k_{2n} = \frac{\mu_1\mu_2\cdots\mu_{n-1}}{k_1\lambda_0\lambda_1\cdots\lambda_{n-1}}`
-            #. :math:`k_{2n+1} = \frac{k_1\lambda_0\lambda_1\cdots\lambda_{n-1}}{\mu_1\mu_2\cdots\mu_n}`
-
-    #. Set the terminal resistance :math:`k_{2N+2}=\sum_i R_i-\sum_{n=1}^N k_{2n}` from the DC impedance.
+The first capacity is :math:`C'_1=3/4` J/K and its resistance is
+:math:`R'_1=1/[(5/6)(3/4)]=8/5` K/W. The second capacity is
+:math:`C'_2=1/[(1/10)(8/5)]=25/4` J/K. The DC constraint supplies
+:math:`R'_2=2-8/5=2/5` K/W.

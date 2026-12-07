@@ -69,6 +69,63 @@ Step- and impulse-response
   step :math:`Z_\mathrm{th}(t)` is the curve called :math:`Z(t)` in the
   :ref:`two-branch example <two_branch_step>`.
 
+.. _nid_input_calibration:
+
+From a measurement to thermal impedance
+-----------------------------------------------
+The normalization by power assumes a known, abrupt change in heat delivered
+at the source, with the device initially at equilibrium under the starting
+power. The cooling and heating responses have the same normalized shape if
+the operating range is approximately linear and the thermal boundary
+conditions stay fixed during the test. For a cooling test, the relevant
+power change is the power removed, including any remaining sensing current
+when determining the change. Times are positive seconds elapsed since the
+switch.
+
+For ``input_mode="temp"`` and ``"volt"``, ``data`` contains time and a
+reading. Voltage input first converts the reading to temperature. Given
+``calib`` rows ``[temperature, voltage]``, PyRth fits a polynomial
+:math:`T(V)` of degree ``kfac_fit_deg``. For example, 1.00 V at 20 degrees C
+and 0.90 V at 70 degrees C give :math:`T(V)=20+500(1.00-V)` in degrees C
+for a linear calibration. A reading of 0.94 V gives 50 degrees C. The
+calibration should cover the measurement range and use the same electrical
+sensing conditions. Legacy ``"t3ster"`` input converts digitizer counts to
+volts using the instrument scaling, then inverts the companion calibration's
+:math:`V(T)` fit and reads the power step from the power file. Quadratic
+inversion assumes a decreasing calibration over the interpolated range.
+
+Let :math:`T_\mathrm{ref}` be the temperature just before the switch.
+PyRth forms the effective heat step magnitude
+
+.. math::
+
+   P_\mathrm{heat}=\bigl(|\texttt{power\_step}|-\texttt{optical\_power}\bigr)
+                     \texttt{power\_scale\_factor}.
+
+Use a positive :math:`P_\mathrm{heat}`. The optical term accounts for
+power leaving as light, and the scale factor can give the effective step
+per component in a series measurement. PyRth divides
+:math:`T_\mathrm{ref}-T(t)` by :math:`P_\mathrm{heat}` for cooling, and
+:math:`T(t)-T_\mathrm{ref}` for ``is_heating=True``. A device cooling
+from 50 to 46 degrees C after removal of 2 W gives 2 K/W at that sample.
+
+When switching artifacts hide the early part of a temperature trace,
+``extrapolate=True`` fits :math:`T(t)=T_\mathrm{ref}+b\sqrt{t}` over the
+interval selected by ``lower_fit_limit`` and ``upper_fit_limit``. The
+intercept estimates the starting temperature and the fitted curve supplies
+the earlier samples. The chosen window must follow the electrical switching
+artifact and still exhibit the early
+:ref:`square-root behavior of the RC line <theoretical_rc_line>`. For
+temperature or voltage arrays with extrapolation disabled,
+``temp_0_avg_range`` selects the raw samples to average for
+:math:`T_\mathrm{ref}`. A nonzero
+``data_cut_lower`` in this path takes the preceding sample as time zero.
+
+With ``input_mode="impedance"``, the two columns already hold the original
+elapsed times and the calibrated K/W values. If early samples were removed,
+keep both columns as measured so the model's time zero still refers to the
+original power step.
+
 .. _nid_logarithmic_time:
 
 Logarithmic time axis
@@ -95,6 +152,44 @@ Its slope changes because :math:`dt/dz=t`. By the chain rule,
 :math:`g(x)` with :math:`x=z`. The Bayesian and Fourier pages use the
 traditional :math:`h(z)` for this log-time slope. To predict temperature
 from power, use the slope per second :math:`h_t(t)=g(z)/t`.
+
+.. _nid_power_prediction:
+
+Predicting temperature from power
+-----------------------------------------------
+A completed identification supplies :math:`g(\ln(t/t_0))`. For a known
+power history, divide by the elapsed time in seconds to obtain
+:math:`h_t(t)=g(\ln(t/t_0))/t`. Then convolve with power on the **linear**
+time axis using the causal integral in :ref:`nid_step_and_impulse`.
+The division converts the logarithmic slope to K/(W s) and the convolution
+sums contributions over equal intervals in seconds.
+
+``Evaluation.temperature_prediction_module`` takes ``power_data`` rows
+``[time, power]`` in seconds and watts. It interpolates power and
+:math:`h_t` onto a uniform grid controlled by ``lin_sampling_period``. The
+FFT evaluates the discrete convolution. If :math:`P_j` and :math:`h_k`
+are uniform samples of power and impulse response, the predicted change
+is approximately
+
+.. math::
+
+   \Delta T_i\approx \Delta t\sum_j P_j h_{i-j}.
+
+PyRth uses the actual grid spacing :math:`\Delta t`, in seconds. Power is
+zero before the first input sample and holds its final value after the last
+sample. Include a final zero-power sample if the excitation turns off. The
+impulse response is zero outside the supplied model window. Use a fine
+linear grid and a response window that covers the relevant delays,
+especially when the impulse is concentrated near the first sample.
+
+For the 1 K/W branch with :math:`\tau=3` s, applying a 2 W step gives
+:math:`2\int_0^3 e^{-u/3}/3\,du=2(1-e^{-1})\approx 1.264` K of rise at
+3 s. This recovers the original step multiplied by the applied power.
+``predicted_temperature`` stores the change in K. Add the starting
+temperature to obtain the absolute temperature. A completed ``model`` can
+be reused for multiple power profiles. The prediction uses the fitted or
+theoretical response when present. ``evaluation_type="standard"`` selects
+the original identification response on a completed fit.
 
 .. _nid_time_constant_spectrum:
 

@@ -86,6 +86,46 @@ estimate (SURE)**. The local fit gives both the level and the slope.
    The slope of the fitted line at :math:`z_i` furnishes
    :math:`h(z_i)=\mathrm{d}a/\mathrm{d}z`.
 
+**How the local line is fitted.** Let :math:`z_*` be the log time where
+we want a slope. For each reading :math:`y_k` in the window, write its
+distance from the target as :math:`v_k=z_k-z_*` and its combined weight
+as :math:`w_k`. Fit the line :math:`a+bv_k` by minimizing
+
+.. math::
+
+   \sum_k w_k(y_k-a-bv_k)^2.
+
+At the target, :math:`v=0`, so :math:`a` is the fitted level and :math:`b`
+is the slope per unit of log time. Differentiate the sum with respect to
+:math:`a`. At the minimum the weighted errors add to zero, so
+:math:`a=\bar y-b\bar v`, where the bars are weighted means. Substitute
+that value and differentiate with respect to :math:`b`:
+
+.. math::
+
+   \sum_k w_k(v_k-\bar v)\big[(y_k-\bar y)-b(v_k-\bar v)\big]=0,
+   \qquad
+   b=\frac{\sum_k w_k(v_k-\bar v)(y_k-\bar y)}
+           {\sum_k w_k(v_k-\bar v)^2}.
+
+Try seven equally spaced positions :math:`z=-3,-2,\ldots,3`. Let the
+readings follow :math:`y=1.10+0.10z` K/W except that the middle reading
+is 1.13 K/W. Fit at :math:`z_*=0`. With a frame extending two log units
+on either side, the two readings at distance one have weight
+:math:`(1-1/8)^3\approx0.670`, the center has weight one, and the endpoints
+have zero weight. The spacing factor is one throughout. By symmetry
+:math:`\bar v=0`. The center bump therefore changes the level but
+contributes nothing to the slope numerator:
+
+.. math::
+
+   a=\frac{0.670(1.00)+1.13+0.670(1.20)}{0.670+1+0.670}
+      \approx1.11282,\qquad b=0.10.
+
+The slope of this line is the derivative estimate. In the legacy and
+tuned LOWESS paths PyRth clips a negative selected slope to zero before
+passing it to the inverse stage.
+
 **Choosing the window length**
 
 First consider predicting the true level at an **observed** location. Its
@@ -133,10 +173,58 @@ and :math:`-\sigma^2` stay the same for every window. The part that changes
 is :math:`f_i^2-2f_i x_i+2\sigma^2 h_{ii}`. It scores the estimated
 **step level**. We take the slope from the chosen local line.
 
+**Which window wins?** Reuse the seven readings above. Since we are
+exactly at the center, moving just the center reading by one unit moves
+:math:`a` by its share of the total weight. The narrower line therefore
+has leverage :math:`1/(1+2(0.670))\approx0.427`. For a frame of radius
+three the additional neighbors reduce that share to 0.287. The table
+uses unrounded tricube weights and compares the scores
+:math:`(a-1.13)^2+2\sigma^2 h_{ii}`, omitting the common
+:math:`-\sigma^2`. Smaller wins.
+
+.. list-table:: Two candidate lines at the observed center (scores in squared K/W)
+   :header-rows: 1
+
+   * - Frame radius
+     - Fitted level (K/W)
+     - Leverage
+     - Score for :math:`\sigma=0.01` K/W
+     - Score for :math:`\sigma=0.03` K/W
+   * - 2
+     - 1.11282
+     - 0.427
+     - **0.000381**
+     - 0.001064
+   * - 3
+     - 1.10861
+     - 0.287
+     - 0.000515
+     - **0.000974**
+
+On exactly the same readings the narrower line wins with the smaller
+assumed noise. With more noise, the apparent gain from following that
+middle reading is worth less, and the wider line wins. These small frames
+illustrate the score by hand. The tuned preset applies minimum-support
+and window bounds when choosing its candidates.
+
 **What PyRth scores on a resampled grid.** A requested output time can
 fall *between* measurements. The code evaluates each candidate line at
 that output time and compares its level with a selected nearby reading.
-It uses the magnitude of the fitted level's sensitivity to that reading.
+For a line fitted to weights :math:`w_k`, write :math:`\bar z` for the
+weighted center and :math:`M=\sum_k w_k(z_k-\bar z)^2`. The fitted value
+at output :math:`z_*` is :math:`\bar y+b(z_*-\bar z)`. A change to one
+reading :math:`y_i` changes the mean by its weight fraction and changes
+the slope through the numerator of the line fit. Differentiating gives
+
+.. math::
+
+   \frac{\partial f(z_*)}{\partial y_i}
+   =\frac{w_i}{\sum_k w_k}
+     +\frac{w_i(z_*-\bar z)(z_i-\bar z)}{M}.
+
+At the weighted center only the first term survives, as in the
+seven-reading example. At an off-center query the second term matters.
+PyRth uses the magnitude of this sensitivity in the score.
 The tuned preset computes the sensitivity analytically. The legacy filter
 estimates it by perturbing the reading and refitting. This gives a
 SURE-inspired bandwidth score. The unbiased-risk derivation above applies

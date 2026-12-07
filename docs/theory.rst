@@ -99,23 +99,82 @@ parameters uncertain.
 Where the algorithms enter
 --------------------------
 
-* :ref:`step_estimators` starts from equations like these and shows how the
-  standard ridge fit chooses branch heights when many time constants are
-  possible. Compact Foster fitting also adjusts the time constants.
-* :ref:`nid_logarithmic_time` shows why a slope measured per second changes
-  when you plot it against log time. It follows one 3 s branch from that
-  slope to its time-constant spectrum.
-* :ref:`nid_derivation` explains how to estimate the local slope of a trace.
-  :ref:`nid_bayes_deconv` and :ref:`nid_fft_deconv` use that slope to infer
-  which time scales contributed. :doc:`theory/algorithms/lasso_deconvolution`
-  works directly with the step and encourages a sparse set of branches.
-* :ref:`worked_cauer_conversion` follows the same two branches through a
-  change of network representation. :ref:`structure_functions` shows how to
-  read the resulting resistance and capacity along an equivalent heat path.
+Follow a measured step from left to right in the table below. There are
+two routes to a Foster spectrum. One fits the step heights directly.
+The other estimates the slope against log time and then inverts the
+blurring caused by the thermal kernel. Once either route has assigned a
+resistance in K/W to each time scale, the same converters can build a
+ladder and its structure function.
+
+.. list-table:: From readings to an equivalent network
+   :header-rows: 1
+   :widths: 23 43 34
+
+   * - Starting quantity
+     - Calculation
+     - Result
+   * - Supplied impedance, temperature, voltage or T3Ster readings
+     - :ref:`Input calibration <nid_input_calibration>` and
+       :ref:`log-time coordinates <nid_logarithmic_time>`
+     - Elapsed time in seconds and a step in K/W
+   * - Measured step
+     - :ref:`Dense ridge <dense_ridge_fit>` fits passive heights.
+       Fix its penalty, use :ref:`automatic selection <ridge_penalty_selection>`,
+       or weight poorly resolved branches. :ref:`Compact Foster <compact_foster_fit>`
+       also moves the time constants. :doc:`Positive LASSO
+       <theory/algorithms/lasso_deconvolution>` can set heights to zero.
+     - Branch resistances and time constants, which predict the level and slope
+   * - Measured step, for an inverse that uses the slope
+     - :ref:`Legacy or tuned LOWESS/SURE <nid_lowess>` fits local lines.
+       :ref:`Covariance-aware LOWESS <covariance_lowess_fit>` estimates
+       correlated noise. :ref:`Integrated splines <monotone_spline_fit>`
+       fit a nonnegative slope through its integral.
+     - Smoothed level and slope per unit of natural-log time
+   * - Log-time slope
+     - :ref:`Bayesian inversion <nid_bayes_deconv>` predicts the slope and
+       redistributes the observed signal. The :ref:`FFT Bayesian update
+       <bayesian_fft_update>` accelerates that iteration.
+       :ref:`Fourier inversion <nid_fft_deconv>` divides by the kernel and
+       applies a frequency window.
+     - Spectrum on the log-time-constant grid. Bayesian-weighted
+       :doc:`adaptive LASSO <theory/algorithms/lasso_deconvolution>` can
+       use this Bayesian spectrum to weight a final fit to the measured step.
+   * - :ref:`Foster resistances and capacitances <nid_foster_network>`
+     - :ref:`Polynomial division <worked_cauer_conversion>`,
+       :ref:`Lanczos <nid_lanczos>`, :ref:`de Boor-Golub <nid_boor_golub>`,
+       :ref:`Khatwani <nid_khatwani>` or :ref:`Sobhy <nid_sobhy>`.
+       The last two share a :ref:`continued-fraction conversion <J-fraction>`.
+     - Cauer rungs with the same terminal impedance. Their running totals
+       give the :ref:`structure functions <structure_functions>`.
+
+.. list-table:: Using or checking the resulting model
+   :header-rows: 1
+   :widths: 26 74
+
+   * - Question
+     - Calculation
+   * - What step would a known heat path produce?
+     - :ref:`Simulate uniform RC-line sections <theoretical_rc_line>` from their resistances and capacitances.
+   * - Can a shorter distributed model reproduce a measured step?
+     - :ref:`Powell or COBYLA <impedance_fit_optimizers>` evaluates trial
+       models through their spectra. :ref:`Trust-region fitting <direct_step_fit>`
+       predicts the step and its sensitivities directly.
+   * - How sensitive is the result to the assumed noise?
+     - :ref:`Bootstrap <bootstrap_uncertainty>` generates and refits replica
+       steps. :ref:`Comparison metrics <comparison_metrics>` measure errors
+       against a known reference, and the :ref:`measured benchmark
+       <public_standard_step_benchmark>` checks held-out step readings.
+   * - How much will the temperature rise under another power history?
+     - :ref:`Temperature prediction <nid_power_prediction>` combines power
+       in W with the fitted impulse response per second.
 
 For the physical background, sections 1.4 and 1.5 of Nils J. Ziegeler's
 2022 dissertation connect lumped RC networks to thermal measurements.
-Section 1.6 develops the classical identification algorithms.
+Section 1.6 derives the classical inverse methods and Foster-to-Cauer
+conversion. Sections 2.1.2--2.1.5 cover window selection, deconvolution
+and reconstruction on a finite record, and section 2.2 develops the
+optimization objectives. The worked examples here also cover the newer
+positive ridge fits, derivative estimators and FFT Bayesian backend.
 `Thermal Equivalence Networks for Analysis of Transient Thermography
 <https://doi.org/10.25819/ubsi/10172>`_
 

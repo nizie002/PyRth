@@ -76,7 +76,7 @@ Let
 
    P(u)=1+\delta_1 u+\dots+\delta_N u^N .
 
-We need :math:`Q(u)=P(u)^{-1}` accurate up to degree :math:`2N` so that
+We need :math:`Q(u)=P(u)^{-1}` through degree :math:`2N-1` so that
 :math:`Z(1/u)=Q(u)\,(\gamma_1 u+\dots+\gamma_N u^N)` reproduces the first
 :math:`2N` Markov parameters.
 
@@ -117,6 +117,22 @@ The numerator starts with :math:`u`, so an inverse error starting at
 Triangular calculation table
 ----------------------------
 
+Each table row represents a power series
+:math:`P_i(u)=\sum_{j\ge 1}A_{i,j}u^{j-1}`. Start with
+:math:`P_1=1` and :math:`P_2=Z(1/u)/u`. The impedance at the start of
+fraction level :math:`i` is :math:`uP_{i+1}/P_i`. Its reciprocal must
+be :math:`H_i/u+h_i`, plus the next level :math:`uP_{i+2}/P_{i+1}`.
+Multiplying by :math:`uP_{i+1}` gives
+
+.. math::
+
+   u^2P_{i+2}(u)=P_i(u)-(H_i+h_i u)P_{i+1}(u).
+
+Choose :math:`H_i` and :math:`h_i` so that the constant and linear
+coefficients on the right vanish. This gives the two ratios below.
+Dividing what remains by :math:`u^2` shifts the coefficient index by
+two and gives the next table row.
+
 The table shows the needed columns with indices starting at one. Unfilled entries are zero.
 PyRth carries two extra columns because it seeds the second row with :math:`2N+2` Markov parameters.
 
@@ -154,3 +170,34 @@ These :math:`H_i , h_i` coefficients complete the **H–h fraction**
 (Equation :eq:`eq:simpler_form`) .  Convert to the J-fraction via Equation :eq:`eq:j_conversion` and finally
 to the Cauer S-fraction with the recurrence :eq:`eq:recursive_update` described in
 :ref:`J-fraction` .
+
+.. _khatwani_example:
+
+Two-branch calculation
+----------------------
+
+For a short example, obtain the Markov parameters by multiplying the
+series by :math:`P(u)` and matching individual coefficients. This gives
+
+.. math::
+
+   y_m=\gamma_m-\sum_{j=1}^{m-1}\delta_j y_{m-j},\qquad
+   \gamma_m=\delta_m=0\quad(m>N).
+
+In :ref:`the two-branch example <worked_cauer_conversion>`,
+:math:`y_1=4/3` and :math:`y_2=2/3-(4/3)y_1=-10/9`.
+The next two coefficients complete the first two table rows.
+
+.. math::
+
+   A_{1,:}=(1,0,0,0),\qquad
+   A_{2,:}=(4/3,-10/9,28/27,-82/81).
+
+The first ratios give :math:`H_1=3/4` and
+:math:`h_1=[0-(3/4)(-10/9)]/(4/3)=5/8`. After cancellation the
+next row starts with :math:`A_{3,1}=-(3/4)(28/27)-(5/8)(-10/9)=-1/12`
+and :math:`A_{3,2}=-(3/4)(-82/81)-(5/8)(28/27)=1/9`.
+Thus :math:`H_2=(4/3)/(-1/12)=-16` and
+:math:`h_2=[-10/9-(-16)(1/9)]/(-1/12)=-8`. The
+:ref:`J-fraction calculation <J-fraction>` uses these four values to
+extract the two RC pairs.

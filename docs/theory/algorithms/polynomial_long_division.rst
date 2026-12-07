@@ -149,11 +149,40 @@ For each iteration :math:`k = 1, 2, \ldots, n`, starting at the heated terminal:
 
 **Why the division always works**
 
-Because each distinct branch in the Foster sum :eq:`eq:foster_impedance` adds
-one real **pole** and (after the first branch) one interlacing **zero**,
-deg :math:`q_k` is exactly one higher than deg :math:`p_k` for distinct poles.
-Hence the quotient of polynomials always reduces to a *linear* term plus a
-remainder, making the extraction of a single RC pair straightforward.
+The first quotient is linear because a sum of :math:`m` distinct
+Foster terms has denominator degree :math:`m` and decays as
+:math:`1/s`. To show that the same degree relation holds at the next
+step, write the current impedance as :math:`Z_k(s)=\sum_i w_i/(s+p_i)`
+with positive weights :math:`w_i` and rates :math:`p_i`. Put
+:math:`S_0=\sum_i w_i` and :math:`S_1=\sum_i w_i p_i`. Expanding at
+large positive :math:`s` gives
+
+.. math::
+
+   Z_k(s)=\frac{S_0}{s}-\frac{S_1}{s^2}+\mathcal O(s^{-3}),\qquad
+   \frac{1}{Z_k(s)}=\frac{s}{S_0}+\frac{S_1}{S_0^2}+\mathcal O(s^{-1}).
+
+Thus the extracted capacity is :math:`1/S_0` and the extracted
+conductance :math:`g=S_1/S_0^2` is positive. For :math:`m>1`,
+:math:`Z_k` decreases from positive to negative infinity between each
+pair of adjacent poles, since its derivative is strictly negative.
+It has one simple zero in each gap. At those zeros, :math:`1/Z_k`
+has negative residues :math:`1/Z_k'(s)`. Therefore the remaining
+admittance :math:`Y=1/Z_k-s/S_0` is a constant :math:`g` plus
+:math:`m-1` simple terms with negative residues. Its derivative is
+positive away from its poles. It crosses zero between successive poles
+and once between its last pole and :math:`s=0`, where
+:math:`Y(0)=1/Z_k(0)>0`.
+
+The next impedance :math:`Z_{k+1}=1/Y-1/g` then has :math:`m-1`
+negative poles and positive residues :math:`1/Y'(s)`. Its constant
+part vanishes, so it has the same Foster form with one fewer term.
+For :math:`m=1`, :math:`Y=g` is constant and the next impedance is
+zero. This is why the division removes one positive RC pair at a time.
+
+Branches with exactly the same time constant share the same denominator
+:math:`1+s\tau`. PyRth adds their resistances before building the
+polynomials, representing the common pole with one term.
 
 **Numerical considerations**
 

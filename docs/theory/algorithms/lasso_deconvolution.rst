@@ -63,40 +63,51 @@ Plain LASSO finds :math:`R(\tau_j)` by minimising
    \alpha\sum_{j}\lVert\Phi_{:j}\rVert_2\,\lvert R(\tau_j)\rvert,
 
 with :math:`n` measurements, :math:`\Phi_{ij}=1-\exp(-t_i/\tau_j)`
-and :math:`R(\tau_j)\ge 0`. The column norm appears because the solver
-fits unit-norm columns. Adaptive LASSO multiplies each term in the penalty sum
-by its column weight :math:`w_j`.
-Here
+and nonnegative branch resistances :math:`R_j=R(\tau_j)` in K/W.
+To see where the column norm comes from, call it
+:math:`q_j=\sqrt{\sum_i\Phi_{ij}^2}`. Dividing a column by :math:`q_j`
+gives it length one. To make the same prediction, its coefficient must
+grow by that factor: :math:`(\Phi_{:j}/q_j)c_j=\Phi_{:j}R_j` when
+:math:`c_j=q_jR_j`. The solver penalizes the normalized coefficient
+:math:`c_j`, which gives the term :math:`\alpha q_j R_j` in physical
+coordinates. For example, a fitted coefficient of 0.20 on a column with
+:math:`q_j=2` gives a resistance of 0.10 K/W. The physical heights go
+straight into ``time_spec``. There is no density integration here.
 
-* the first term enforces fidelity to the measured impedance,
-* the :math:`\ell_1` penalty (weight :math:`\alpha`) promotes sparsity.
+**Plain and adaptive LASSO**
 
+With ``deconv_mode="lasso"``, the positive fit uses the supplied step
+levels with no intercept. Its grid extends from half the smallest time
+spacing to the final measured time. With ``deconv_mode="adaptive"``,
+PyRth first estimates a spectrum from the log-time slope using
+:ref:`Bayesian deconvolution <nid_bayes_deconv>`. It then fits the
+**measured step again** on those same candidate time constants. The
+Bayesian resistance in bin :math:`j`, called :math:`B_j` here, sets that
+bin's penalty weight:
 
-Comments
-----------------------------
+.. math::
 
-**Implementation Details**
+   w_j=\min\!\left(20,\max\!\left(0.05,(|B_j|+10^{-6})^{-0.8}\right)\right).
 
-In PyRth, the LASSO deconvolution is implemented using scikit-learn's ``Lasso``
-with fixed alpha by default, or ``LassoCV`` when ``lasso_cv_folds > 1``. The process involves defining a grid of time constants (:math:`\tau`),
-constructing a design matrix where each column represents the contribution of a specific
-time constant, solving the LASSO regression problem with non-negativity constraints, and
-finally extracting the rescaled coefficients which represent the time constant spectrum.
+Where the initial spectrum is weak, the second fit charges more for
+putting resistance there. For a unit-length column its one-column
+threshold becomes :math:`n\alpha w_j`. The bounds limit how much the
+first pass can influence the second. PyRth fits columns scaled by
+:math:`1/(q_j w_j)` and divides their fitted coefficients by :math:`q_j w_j`
+to recover the final K/W. The ``"auto"`` mode has a different purpose:
+it selects a ridge penalty from a noise estimate.
 
 **Cross-Validation**
 
-When enabled, cross-validation automatically determines the
-optimal regularization parameter :math:`\alpha`. This involves dividing the data
-into training and validation sets, fitting models with different :math:`\alpha`
-values on the training data, evaluating their performance on the validation sets,
-and selecting the :math:`\alpha` that yields the best average performance. This
-automated approach eliminates the need for manual parameter tuning.
+With ``lasso_cv_folds > 1``, the solver holds out portions of the
+record, fits on the remaining readings, and selects the penalty with
+the lowest average validation squared error. The final fit uses the
+whole trace at the chosen penalty. With a fixed penalty, the value
+comes directly from ``lasso_alpha``.
 
 **Practical Considerations**
 
-When applying LASSO deconvolution, consider that the resolution of the
-time constant grid directly impacts the final spectrum resolution. Using
-an excessive number of time constants can significantly slow down computation.
-Sparse peaks identify time constants of the impedance response.
-While cross-validation helps prevent overfitting, it does add to the
-overall computation time.
+A finer grid gives the fit more candidate time scales. Two nearby
+candidates can still produce almost indistinguishable steps over the
+observed window. A nonzero coefficient is a time scale selected by the
+penalized fit.

@@ -1,7 +1,7 @@
 .. _nid_bayes_deconv:
 
 Bayesian Deconvolution
-----------------------
+======================
 One time constant contributes a broad peak to the fitted log-time slope.
 When two such peaks overlap, the observed height includes contributions
 from both. Bayesian deconvolution estimates how much resistance to assign
@@ -13,7 +13,7 @@ For a small arithmetic example, suppose a unit in the fast time bin
 contributes 0.75 to the early sample and 0.25 to the late one. Reverse
 those fractions for the slow bin. The fractions in each column sum to one.
 The actual code uses many bins and the thermal response kernel.
-Start with one unit in each bin. Adding the contributions predicts
+For this illustration, start with one unit in each bin. Adding the contributions predicts
 :math:`0.75+0.25=1` at each sample. Suppose the observed values are 1.2
 early and 0.8 late. Dividing observation by prediction gives correction
 factors of 1.2 and 0.8.
@@ -61,20 +61,6 @@ kernel outside the grid. Its entries can then sum to a value other than
 one. After the last update, PyRth multiplies each fitted density by
 :math:`\Delta z` **once** and stores the resistance in K/W in ``time_spec``.
 
-**Solver backends**
-
-``deconv_mode="bayesian"`` runs the same iterative update with either backend.
-Set ``bay_solver="dense"`` to build the response matrix and use dense matrix
-products. Set ``bay_solver="fft"`` to apply the response and its transpose with
-zero-padded FFTs on an increasing, uniformly spaced log-time grid. The FFT
-backend uses linear storage in the grid size. The separate
-:ref:`nid_fft_deconv` method divides by the kernel in frequency space.
-
-The default ``bay_solver="auto"`` uses FFT at 1536 padded grid points and above
-when the grid is uniform to floating-point precision. It uses dense products
-for smaller or nonuniform grids. Choose ``dense`` when comparing with prior
-dense results. The FFT backend can differ by floating-point roundoff.
-
 **Applying Bayes’ theorem**
 
 At a particular sample :math:`k`, a candidate bin :math:`i` predicts
@@ -106,6 +92,205 @@ and applies this multiplicative update:
    \frac{h_k\,W_{ki}}
         {\sum_{j}W_{kj}\,r_j^{(n)}}.
 
+.. _bayesian_fft_update:
+
+How the FFT computes one Bayesian update
+----------------------------------------
+
+The update above needs two weighted sums. The first takes **one row**
+of :math:`W` per observation: what slope would these bins produce here?
+The second takes **one column** per bin: how much should this bin respond
+to the mismatch at each observation? The transpose :math:`W^T` exchanges
+rows and columns. In four short operations,
+
+.. math::
+
+   p_k=\sum_j W_{kj}r_j,\qquad d_k=h_k/p_k,\qquad
+   c_j=\sum_k W_{kj}d_k,\qquad r_j^\mathrm{new}=r_j c_j.
+
+For a positive observation, :math:`d_k` divides two slopes at the same
+sample and requires a positive prediction. For a zero observation PyRth
+sets :math:`d_k=0`. In this iterative method the FFT is a fast way to form the
+two sums. :ref:`Fourier deconvolution <nid_fft_deconv>` estimates the
+spectrum by dividing transformed data by the transformed kernel and
+applying a frequency window.
+
+**Try three samples with the actual thermal kernel.** Choose log times
+:math:`z=(-1,0,1)` and slopes :math:`h=(1,2,1)` in K/W per unit of log
+time. PyRth initializes :math:`r=h`. The grid spacing is one and
+:math:`S=w_z(-1)+w_z(0)+w_z(1)\approx0.80190`. Dividing each shifted
+kernel value by this common :math:`S` gives the dense matrix
+
+.. math::
+
+   W\approx\begin{pmatrix}
+     0.45876&0.31755&0.14741\\
+     0.22369&0.45876&0.31755\\
+     0.00569&0.22369&0.45876
+   \end{pmatrix}.
+
+The first row predicts :math:`p_0\approx0.45876+2(0.31755)+0.14741
+=1.24127` to rounding. The observation there is only 1, so that
+sample sends back a ratio of about 0.806. At the middle sample the
+model predicts too little, giving a ratio above one.
+
+.. list-table:: One update using unrounded kernel values
+   :header-rows: 1
+
+   * - Quantity
+     - First
+     - Middle
+     - Last
+   * - Predicted slope :math:`p=Wr`
+     - 1.24127
+     - 1.45876
+     - 0.91183
+   * - Observed / predicted :math:`d`
+     - 0.80562
+     - 1.37103
+     - 1.09670
+   * - Correction :math:`c=W^T d`
+     - 0.68251
+     - 1.13012
+     - 1.05725
+   * - Updated density :math:`r^\mathrm{new}`
+     - 0.68251
+     - 2.26024
+     - 1.05725
+
+To check the first bin's correction, follow the **first column**:
+:math:`0.45876(0.80562)+0.22369(1.37103)+0.00569(1.09670)
+\approx0.68251`. Reading across the first row again would give a
+different answer. The kernel is asymmetric.
+
+**How can an FFT give those same numbers?** On this uniform grid the
+five diagonals contain only five distinct weights. Write
+:math:`k_\ell=w_z(\ell\,\Delta z)/S`. Moving along a diagonal moves
+both the observation and the candidate one place, preserving their
+lag :math:`\ell`. We can therefore store the lag weights once.
+
+Multiplying two Fourier transforms and transforming back gives circular
+convolution, as if the sequences' ends joined. To recover the finite three-sample sums, give that circle at least five
+positions. In the first positions put the zero and positive lags, and
+at the end put the negative lags. Pad the input with zeros:
+
+.. math::
+
+   b=(k_0,k_1,k_2,k_{-2},k_{-1}),\qquad v=(r_0,r_1,r_2,0,0).
+
+For output position zero, the circular sum takes
+:math:`b_0r_0+b_4r_1+b_3r_2=k_0r_0+k_{-1}r_1+k_{-2}r_2`.
+These are exactly the three weights in the first row. The next two
+positions give the other rows. Discard the remaining positions.
+With only three positions the weights at lags :math:`+1` and :math:`-2`
+would occupy the same slot and the result would be wrong at the edges.
+
+To see why this works, let :math:`L` be the padded
+length, :math:`m` a frequency index, and
+:math:`\omega=e^{-2\pi\mathrm{i}/L}`. The discrete Fourier transform
+of :math:`v` is :math:`\widehat v_m=\sum_{j=0}^{L-1}v_j\omega^{mj}`.
+The padded circular sum is :math:`p_k=\sum_j b_{(k-j)\bmod L}v_j`.
+In its transform substitute :math:`\ell=(k-j)\bmod L`. Because
+:math:`\omega^L=1`, adding a whole turn leaves the phase unchanged:
+
+.. math::
+
+   \widehat p_m
+   =\sum_j\sum_\ell b_\ell v_j\omega^{m(\ell+j)}
+   =\left(\sum_\ell b_\ell\omega^{m\ell}\right)
+    \left(\sum_j v_j\omega^{mj}\right)=\widehat b_m\widehat v_m.
+
+An inverse transform returns the weighted sums to the sample grid.
+For the reverse sum each lag changes sign because
+:math:`(W^T)_{jk}=W_{kj}`.
+Reversing the lags of a real kernel takes the **complex conjugate** of
+its transform: replacing :math:`\ell` by :math:`-\ell` changes
+:math:`\omega^{m\ell}` to its complex conjugate while :math:`b_\ell`
+remains real. This changes the sign of the imaginary part and gives
+the transformed kernel for the return trip. Here is the full update for
+the example, using only NumPy:
+
+.. code-block:: python
+
+   import numpy as np
+
+   z = np.array([-1., 0., 1.])
+   observed = np.array([1., 2., 1.])
+   size = len(z)
+   length = 2 * size - 1
+
+   def kernel(lag):
+       return np.exp(lag - np.exp(lag))
+
+   # Positive lags at the front, negative lags at the end.
+   lags = np.array([0., 1., 2., -2., -1.])
+   kernel_fft = np.fft.rfft(kernel(lags) / kernel(z).sum())
+
+   def apply(weights_fft, values):
+       product = weights_fft * np.fft.rfft(values, n=length)
+       return np.fft.irfft(product, n=length)[:size]
+
+   estimate = observed.copy()
+   predicted = apply(kernel_fft, estimate)
+   correction = apply(kernel_fft.conj(), observed / predicted)
+   updated = estimate * correction
+
+   dense = kernel(z[:, None] - z[None, :]) / kernel(z).sum()
+   dense_update = estimate * (dense.T @ (observed / (dense @ estimate)))
+   np.testing.assert_allclose(updated, dense_update)
+   np.testing.assert_allclose(updated, [0.68251, 2.26024, 1.05725], atol=1e-5)
+
+For :math:`N` samples PyRth chooses an FFT-friendly length of at least
+:math:`2N-1`, inserting any extra zeros between positive and negative
+lags. It prepares the transformed kernel once and reuses it on every
+iteration. The FFT products use order :math:`N\log N` work and linear
+storage. Building the dense matrix uses :math:`N^2` entries.
+This temporary FFT padding is separate from the log-time bins added by
+the derivative stage; it introduces no new observations.
+
+**Choosing a backend.** Set ``deconv_mode="bayesian"``. With
+``bay_solver="auto"``, PyRth uses FFT at 1536 padded log-time bins and
+above when that grid is increasing and uniform to floating-point
+precision. Smaller or nonuniform grids use dense products. To compare the
+implementations on a uniform grid, set ``bay_solver="dense"`` or
+``bay_solver="fft"`` and keep the data, grid and ``bay_steps`` identical.
+They target the same finite update to floating-point accuracy.
+
+In exact arithmetic the forward and return sums contain only nonnegative terms.
+With floating point arithmetic a tiny positive answer from an FFT may
+lose significant digits or even become slightly negative. Dividing by
+such a prediction could greatly inflate the next update. PyRth checks
+the sums that will be used. Near the roundoff scale it recomputes the
+affected row or column directly from the kernel before continuing. These
+extra sums can increase the runtime on difficult inputs.
+
+What changes with more iterations?
+----------------------------------
+
+For a controlled example, put 0.80 and 0.45 K/W into two bins at log
+time constants -1.5 and 1.5. Use 161 equally spaced log times from -6
+to 6. With spacing :math:`\Delta z=0.075`, divide each mass by the
+spacing to make the true density, then generate noiseless slope samples
+by multiplying by :math:`W`. This gives us both the input slope and the
+known spectrum against which to check each update.
+
+.. figure:: /_static/bayesian-fft-iterations.png
+   :alt: At 200 updates the predicted slope follows the two observed humps closely, while the reconstructed cumulative resistance still spreads each sharp reference jump over nearby bins.
+
+   Left: circles are the synthetic input slope. Each line is a prediction
+   from the spectrum at the indicated iteration. Right: the dark staircase
+   is the known cumulative resistance. Each fitted curve adds the recovered
+   bin masses from left to right. A sharp jump would put all of that
+   resistance at a single time constant.
+
+After 1, 20 and 200 updates, the RMS error against the input slope is
+0.03055, 0.01465 and 0.00442 K/W per unit of log time. Even at 200 updates,
+a good slope prediction distributes resistance across several neighboring
+bins. Both backends give the same curves to numerical precision here.
+This noiseless example illustrates convergence for a known spectrum.
+With a measured derivative, additional updates can also follow noise;
+the iteration count controls how far PyRth carries the inversion.
+
 **Key properties**
   
 * **Area behavior**
@@ -114,22 +299,28 @@ and applies this multiplicative update:
   allocates the whole observed sum to the bins:
   :math:`\sum_i r_i^{(n+1)}=\sum_k h_k`. Multiplying by the log-time spacing
   gives the area of the sampled slope, which can miss part of the
-  steady-state resistance on a finite window.
+  steady-state resistance on a finite window. In the figure this equals
+  1.24421 K/W at each update. The two known branches sum to 1.25 K/W.
+  The difference is already present in the sampled slope area.
 * **Non-negativity**  
-  With nonnegative data and initialization, the multiplicative updates preserve nonnegativity.
+  With nonnegative data and initialization, the updates preserve nonnegativity.
+  A bin initialized at zero stays zero because each update multiplies its old value.
 * **No explicit regulariser needed** – early stopping of the iterations
   itself controls over-fitting to noise.
 
 **Practical guidelines**
 
 * **Initial guess.** The implementation starts from :math:`r^{(0)}=h`.
+  A common rescaling of :math:`W` cancels in the update: it scales both
+  :math:`W_{ki}` and the prediction in the denominator by the same factor.
+  A different scaling for each column would change their relative shares.
   The textbook Richardson-Lucy likelihood argument assumes unit column sums.
   The finite-grid scaling above can violate that assumption, so successive
   updates need not improve the likelihood monotonically.
 * **Even spacing.** The :ref:`LOWESS/SURE filter <nid_lowess>` can both
   smooth the step and estimate its log-time slope on a uniform grid.
 
-* **Stopping criterion** PyRth runs ``bay_steps`` updates. The synthetic log-time derivative
+* **Stopping criterion.** PyRth runs ``bay_steps`` updates (default 1000). The synthetic log-time derivative
 
   .. math::
 

@@ -34,7 +34,22 @@ The convolution that links the **log-time slope** :math:`h(z)=t\,dZ_\mathrm{th}/
                e^{\,z-\zeta-\exp(z-\zeta)}
                \,\mathrm{d}\zeta           
 
-turns into a **simple product** in the Fourier domain:
+adds one shifted copy of the kernel for each time constant. To see
+why its Fourier transform is a product, consider one bin at
+:math:`\zeta_j` with resistance :math:`R_j`. Shifting the kernel by
+:math:`\zeta_j` delays each Fourier oscillation by that distance. At
+frequency :math:`\Phi` cycles per unit log time, this multiplies its
+transform by the phase factor :math:`e^{-2\pi\mathrm{i}\Phi\zeta_j}`.
+Adding the bins leaves the common kernel transform outside the sum:
+
+.. math::
+
+   H(\Phi)=\sum_j R_j e^{-2\pi\mathrm{i}\Phi\zeta_j}W(\Phi)
+          =V(\Phi)W(\Phi).
+
+The sum of shifted phases is the transformed spectrum :math:`V`.
+For a continuous spectrum the same calculation replaces the sum with an
+integral, giving
 
 .. math::
 
@@ -75,8 +90,11 @@ suppresses more noise and can also remove detail needed to separate nearby
 time constants. The inverse Fourier transform gives the estimated resistance
 density on the log-time-constant axis. PyRth multiplies this density by
 the grid spacing :math:`\Delta z` to obtain the per-bin resistances in
-K/W stored in ``time_spec``. These can be used directly in
-:ref:`nid_foster_network`.
+K/W stored in ``time_spec``. This filtered estimate can contain negative
+bins. When building the :ref:`passive Foster network <nid_foster_network>`,
+PyRth retains bin resistances of at least :math:`10^{-10}` K/W after any
+configured interpolation. A spectrum plot and the resulting passive
+reconstruction can therefore differ.
 
 **Padding**
 
@@ -97,7 +115,11 @@ Let the filtered spectrum be
      \;=\;
    V'(\Phi)\,F(\Phi),
 
-with the window
+For the component in the opening example, a window gain of 0.5 changes
+the reconstructed 0.3 to 0.15. An amplified error of 0.1 also falls to
+0.05. You trade some of the feature's amplitude for less noise. The
+window for the finite-cutoff filters has the form
+
 
 .. math::
 
@@ -107,7 +129,9 @@ with the window
      F_\text{window}(\Phi),   & |\Phi|\le\Phi_c,
    \end{cases}
 
-where :math:`\Phi_c` is the cut-off.  Below are the most common window
+where :math:`\Phi_c` is ``filter_range`` in cycles per unit of natural-log
+time. For sampled finite tapers the outermost in-band frequency sets the
+window radius.  Below are the most common window
 profiles (index :math:`n=0\dots N_W` spans the non-zero part).
 
 * **Rectangular**
@@ -161,8 +185,45 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
        1+\exp\!\bigl[-(|\Phi|-\mu)/\beta\bigr]
      }.
 
-  Parameters
+  PyRth evaluates this logistic expression in a numerically stable
+  form.
+
+  Fermi-Dirac parameters
 
   * :math:`\mu`  – frequency magnitude at which the gain is one half,
   * :math:`\beta` – positive slope scale (small :math:`\beta` ⇒ sharper edge).
 
+The finite cosine windows
+-------------------------
+
+``blackman_nuttall`` and ``blackman_harris`` also provide four-term
+tapers. To evaluate them, put :math:`d=|\Phi|/\Phi_{\rm edge}`, where
+:math:`\Phi_{\rm edge}` is the largest in-band frequency magnitude.
+For a grid with only the DC bin in band take :math:`d=0`. Within the
+passband their gains have the form
+:math:`F(d)=\sum_{m=0}^3 c_m\cos(m\pi d)`:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Window
+     - :math:`c_0`
+     - :math:`c_1`
+     - :math:`c_2`
+     - :math:`c_3`
+   * - Blackman-Nuttall
+     - 0.3635819
+     - 0.4891775
+     - 0.1365995
+     - 0.0106411
+   * - Blackman-Harris
+     - 0.35875
+     - 0.48829
+     - 0.14128
+     - 0.01168
+
+At zero frequency all cosines equal one and the coefficients sum to
+one. At the outermost in-band frequency their signs alternate, nearly
+cancelling. The same distance convention gives the Hann window
+:math:`(1+\cos(\pi d))/2` and its gain is exactly one half at
+:math:`d=1/2`. Every bin beyond the chosen cutoff receives zero gain.
