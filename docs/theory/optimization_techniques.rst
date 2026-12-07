@@ -81,7 +81,7 @@ the best fit to the measured impedance via
 	 \bigl( a_\text{measured}(z) - a_\text{opt}(z) \bigr)^2
 	 \mathrm{d} z \biggr]^{1/2}.
 
-Important implementation notes:
+Powell and COBYLA use the following settings:
 
 * **Variables.** The first half of the decision vector contains cumulative
   resistance breakpoints. The second half contains logarithms of cumulative
@@ -102,6 +102,39 @@ Optimising in impedance space naturally produces smooth impulse
 responses, spectra and structure functions without reintroducing the
 noise associated with numerical differentiation.
 
+
+Direct step-response fitting
+----------------------------
+
+Set ``opt_method="trf"`` in ``Evaluation.optimization_module`` to fit the
+piecewise-uniform, isothermally terminated line using bounded trust-region
+least squares. The default ``opt_method="Powell"`` uses the
+spectrum-reconvolution objective. The solver predicts the unit-power step directly by inverting
+the line impedance divided by the Laplace variable with 16 fixed Talbot nodes.
+The returned derivative is with respect to natural logarithmic time. The
+reported spectrum still uses ``theo_delta`` and ``theo_time_size``. These
+settings can change how well that spectrum reconvolves to the direct response.
+
+The fit uses log total resistance, log ratios of section resistances to the
+last resistance, and log section capacitances. This keeps every section
+positive and caps total resistance at 1.3 times the final measured impedance.
+The cap assumes that the observation window approaches steady state. The
+Jacobian is obtained by differentiating the RC-line recursion. All samples
+enter the trapezoidal log-time objective. For dense traces the solver evaluates
+the smooth model and Jacobian on a log-time grid and interpolates both.
+
+A good step-response fit can coexist with poorly determined internal
+boundaries. Compare cumulative structures across fits and model orders before
+interpreting a fitted section as a physical layer.
+
+Set ``opt_max_nfev`` to a positive integer to limit residual evaluations
+(default 1,000). Each evaluation compares the prediction to the entire fit
+trace. If the returned fit reaches its limit before convergence, PyRth logs
+a warning and returns the fit. Inspect ``module.optimization_result``
+for the termination message and the evaluation count (``nfev``).
+PyRth also warns when a converged fit reaches the total-resistance bound.
+When optimization is used in bootstrap, fits returned with warnings still
+contribute to the aggregate. Check the warnings when interpreting the bands.
 
 Assessing Accuracy
 ------------------

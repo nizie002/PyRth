@@ -64,8 +64,33 @@ class EvalDefaults:
         doc="float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.",
     )
     deconv_mode: str = doc_field(
-        default="bayesian",
-        doc="str: Deconvolution method. Options: 'bayesian', 'fourier', 'lasso', 'adaptive'.",
+        default="auto",
+        doc="str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, or compact_foster.",
+    )
+    derivative_method: str = doc_field(
+        default="auto",
+        doc="str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.",
+        kw_only=True,
+    )
+    smooth_derivative_endpoints: bool = doc_field(
+        default=False,
+        doc="bool: Apply tapered endpoint smoothing with covariance_lowess.",
+        kw_only=True,
+    )
+    ridge_penalty: float | None = doc_field(
+        default=None,
+        doc="float: Positive passive ridge amplitude. None uses the automatic rule in auto mode and the fixed preset in ridge mode.",
+        kw_only=True,
+    )
+    ridge_observability_weighted: bool | None = doc_field(
+        default=None,
+        doc="bool: Increase ridge penalty for weakly observed columns. None follows the selected preset.",
+        kw_only=True,
+    )
+    compact_order: int = doc_field(
+        default=7,
+        doc="int: Maximum requested Foster branches for compact_foster, from 1 to 12.",
+        kw_only=True,
     )
     bay_steps: int = doc_field(
         default=1000,
@@ -237,7 +262,12 @@ class EvalDefaults:
     )
     opt_method: str = doc_field(
         default="Powell",
-        doc="str: Optimization method to use (passed to scipy.optimize.minimize).",
+        doc="str: Impedance fitting method: Powell, COBYLA, or trf (direct step-response fit).",
+    )
+    opt_max_nfev: int = doc_field(
+        default=1000,
+        doc="int: Maximum residual evaluations for the direct TRF fit.",
+        kw_only=True,
     )
     struc_init_method: str = doc_field(
         default="optimal_fit",

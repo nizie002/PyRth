@@ -11,7 +11,9 @@ from scipy.signal import fftconvolve
 from PyRth import Evaluation
 from PyRth import _evaluation_graph as graph
 from PyRth.transient_core import StructureFunction
+from PyRth._workflows import run_deconvolution
 from PyRth.transient_optimizer import TransientOptimizer
+from PyRth.utils.perf_monitor import PerformanceMonitor
 from tests.data.measurement_data import MOSFET_CALIB_DATA, MOSFET_TIM_DATA
 
 
@@ -36,9 +38,9 @@ def identification_parameters(node):
 
 def direct_identification(node):
     measured = StructureFunction(identification_parameters(node))
+    measured.perf_monitor = PerformanceMonitor()
     measured.make_z()
-    measured.z_fit_deriv()
-    measured.perform_bayesian_deconvolution()
+    run_deconvolution(measured)
     measured.foster_network()
     measured.lanczos()
     return measured
@@ -50,7 +52,7 @@ def direct_fit(node, measured):
     init_r, init_c = solver.struc_x_sample(measured.int_cau_res, measured.int_cau_cap, node.layers)
     start = np.searchsorted(measured.time, node.minimum_time)
     r, c, _ = solver.optimize_to_imp(
-        init_r, init_c, grid, measured.impedance[start:], measured.log_time[start:],
+        init_r, init_c, grid, measured.impedance[start:] - measured.step_offset, measured.log_time[start:],
         node.contour_angle, node.method,
     )
     r = solver.sort_and_lim_diff(r)
@@ -104,7 +106,7 @@ def test_mosfet_fanout_uses_explicit_models_and_ignores_registry(optimized_first
     np.testing.assert_array_equal(fitted_result.model.resistances.array, r)
     np.testing.assert_array_equal(fitted_result.model.capacitances.array, c)
     assert_prediction(standard_result, direct_prediction(
-        measured.log_time_pad, measured.imp_deriv_interp, original.excitation,
+        measured.response_log_time, measured.imp_deriv_interp, original.excitation,
     ))
     assert_prediction(fitted_result, direct_prediction(theo_time, theo_derivative, fitted.excitation))
     sample_times = np.array([0.1, 0.2, 0.7])
@@ -143,7 +145,11 @@ def test_graph_and_legacy_match_for_equivalent_options(use_fit):
     assert "prediction" in result.data_handlers
     assert np.shares_memory(result.power_t, params["power_data"])
     if use_fit:
-        assert np.shares_memory(result.opt_imp, result.impedance)
+        if result.step_offset:
+            start = np.searchsorted(result.time, fit.minimum_time)
+            np.testing.assert_array_equal(result.opt_imp, result.impedance[start:] - result.step_offset)
+        else:
+            assert np.shares_memory(result.opt_imp, result.impedance)
         assert result.cau_res_opt is result.int_cau_res
 
 

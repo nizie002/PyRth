@@ -1,0 +1,143 @@
+"""Public and numerical regressions for the four step estimators and auto."""
+
+import pickle
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from PyRth import Evaluation
+from PyRth._ensemble_workflows import fit_bootstrap_residual
+from PyRth._step_fit import ridge_fit
+from PyRth._step_smoothing import covariance_lowess, monotone_spline
+from benchmarks.standard_step.ridge_reference import ladder_error
+
+
+def trace(n=160):
+    t = np.geomspace(1e-5, 5, n)
+    return t, (1 - np.exp(-t[:, None] / [.006, .25])) @ [.6, 2.]
+
+
+@pytest.mark.parametrize("method,weighted", [("ridge", False), ("ridge", True), ("compact_foster", False)])
+def test_direct_methods_return_a_physical_spectrum(method, weighted):
+    t, y = trace()
+    fit = Evaluation().standard_module({
+        "data": np.column_stack((t, y)), "deconv_mode": method, "compact_order": 3,
+        "ridge_observability_weighted": weighted, "save_back_impedance": True,
+    })
+    fit_z, slope = fit.predict_step(t)
+    assert np.max(abs(fit_z - y)) < .02
+    assert np.all(slope >= 0)
+    assert fit.selected_derivative_method == "analytic_foster"
+    assert fit.response_log_time.shape == fit.back_imp.shape == fit.imp_deriv_interp.shape
+    if method == "compact_foster":
+        assert len(fit.therm_resist_fost) <= 3
+        assert fit.step_fit_evaluations <= 180 and fit.step_fit_converged
+    assert ladder_error(fit.therm_resist_fost, np.exp(fit.crop_log_time), fit.cau_res, fit.cau_cap) < 1e-10
+
+
+def test_ridge_measurement_level_stays_out_of_physical_ladder():
+    t, y = trace()
+    fits = [Evaluation().standard_module({
+        "data": np.column_stack((t, y + offset)), "deconv_mode": "ridge",
+    }) for offset in (0., .75)]
+    np.testing.assert_allclose(fits[0].time_spec, fits[1].time_spec, atol=1e-10)
+    assert fits[1].step_offset - fits[0].step_offset == pytest.approx(.75)
+
+
+def test_constant_trace_can_be_predicted_without_a_passive_branch():
+    t, _ = trace()
+    model = Evaluation().standard_module({"data": np.column_stack((t, 2 + np.zeros_like(t))),
+                                          "calc_struc": False})
+    level, slope = model.predict_step(t[[0, -1]])
+    assert len(model.therm_resist_fost) == 0
+    np.testing.assert_array_equal(level, [2, 2])
+    np.testing.assert_array_equal(slope, [0, 0])
+
+
+@pytest.mark.parametrize("smoother", ["spline", "covariance", "endpoint"])
+def test_smoothers_round_trip_and_preserve_the_level_derivative_identity(smoother):
+    t, y = trace()
+    x = np.log(t)
+    fit = monotone_spline(x, y) if smoother == "spline" else covariance_lowess(
+        x, y, smooth_endpoints=smoother == "endpoint"
+    )
+    restored = pickle.loads(pickle.dumps(fit))
+    q = np.r_[x[0], x[8:-8:7], x[-1]]
+    level, g = restored(q)
+    np.testing.assert_allclose(level, fit(q)[0])
+    measured = (restored(q + 1e-6)[0] - restored(q - 1e-6)[0]) / 2e-6
+    np.testing.assert_allclose(measured, g, atol=1e-6)
+
+
+@pytest.mark.parametrize("samples,noise,penalty", [
+    (225, 0., .002), (225, .04, .006), (33, 0., .002), (33, .04, .006),
+    (12, 0., .006),  # At this spacing even a clean step has visible local curvature.
+])
+def test_default_log_fit_matches_fixed_ridge_with_the_selected_penalty(samples, noise, penalty):
+    t = np.geomspace(1e-6, 8, samples)
+    y = -np.expm1(-t / .2) + noise * np.random.default_rng(42).standard_normal(samples)
+    params = {"data": np.column_stack((t, y))}
+    auto = Evaluation().standard_module(params)
+    fixed = Evaluation().standard_module(dict(params, deconv_mode="ridge", ridge_penalty=penalty))
+    assert auto.selected_deconv_mode == "ridge"
+    assert auto.selected_derivative_method == "analytic_foster"
+    assert auto.step_selection.penalty == penalty
+    for field in ("crop_log_time", "therm_resist_fost", "cau_res", "cau_cap"):
+        np.testing.assert_array_equal(getattr(auto, field), getattr(fixed, field))
+
+
+def test_repeated_timestamps_stay_in_the_fit_and_use_time_means_for_noise():
+    t, y = trace()
+    repeated = np.column_stack((np.repeat(t, 2), np.repeat(y, 2) + np.tile([-.03, .03], len(t))))
+    auto = Evaluation().standard_module({"data": repeated})
+    reference = Evaluation().standard_module({"data": np.column_stack((t, y))})
+    assert auto.step_selection.penalty == reference.step_selection.penalty == .002
+    assert len(auto.imp_smooth_full) == len(repeated)
+    np.testing.assert_allclose(auto.predict_step(t), reference.predict_step(t), atol=1e-9)
+
+
+@pytest.mark.parametrize("method", ["tuned_lowess_sure", "covariance_lowess", "monotone_spline"])
+def test_explicit_front_end_uses_bayesian_inversion(method):
+    t, y = trace()
+    model = Evaluation().standard_module({
+        "data": np.column_stack((t, y)), "derivative_method": method,
+        "expected_var": .001, "bay_steps": 50,
+    })
+    assert model.selected_deconv_mode == "bayesian"
+    assert model.selected_derivative_method == method
+    assert np.isfinite(model.cau_res).all()
+
+
+def test_long_trace_ridge_qr_matches_dense_objective():
+    t, y = trace(16000)
+    x = np.log(t)
+    fit = ridge_fit(x, y, .002, False)
+    steps = -np.expm1(-t[:, None] / np.exp(fit.log_tau))
+    from scipy.optimize import nnls
+    center = steps.mean(axis=0)
+    norm = np.sqrt(len(t))
+    expected, _ = nnls(np.vstack(((steps - center) / norm, .002 * np.eye(len(center)))),
+                       np.r_[(y - y.mean()) / norm, np.zeros(len(center))])
+    np.testing.assert_allclose(fit.resistance, expected, atol=2e-8)
+
+
+def test_compact_bootstrap_has_independent_response_and_spectrum_grids():
+    t, y = trace()
+    result = Evaluation().bootstrap_module({
+        "data": np.column_stack((t, y)), "deconv_mode": "compact_foster", "compact_order": 2,
+        "bootstrap_mode": "from_data", "repetitions": 2, "random_seed": 78,
+        "evaluation_type": "bootstrap_standard",
+        "log_time_size": 60,
+    })
+    assert result.boot_results_deriv.shape == result.boot_results_timeconst.shape == (2, 60)
+    np.testing.assert_allclose(result.boot_results_sum_timeconst[:, -1], 2.6, atol=.03)
+
+
+@pytest.mark.parametrize("high", [.05, np.nextafter(.05, 1.)])
+def test_native_bootstrap_residual_width_on_a_narrow_histogram(high):
+    output = SimpleNamespace(selected_deconv_mode="ridge", data_handlers=set())
+    residual = np.tile([.05, high], 80)
+    width = fit_bootstrap_residual(output, residual, np.zeros_like(residual))
+    assert width == (high - .05) / 2
+    assert output.hist.sum() == len(residual)

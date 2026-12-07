@@ -8,14 +8,17 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from collections.abc import Callable, Mapping
 
+from ._step_fit import foster_response
+
 if TYPE_CHECKING:
-    from ._kernel_types import RealArray, optu, trop
+    from ._kernel_types import DirectOptimizeResult, RealArray, eng, optu, trop
     from ._workflow_fields import (
         FitOptions, OptimizationOutput, OptimizationSource, PredictionOutput, PredictionSource,
         TheoryGrid, TheoryOutput, TheorySource,
     )
     Convolve = Callable[[RealArray, RealArray, str], RealArray]
 else:
+    from . import transient_engine as eng
     from . import transient_optimizer as trop
     from .utils import optimizer_utils as optu
 
@@ -62,6 +65,10 @@ def refine_identification(
         logger.debug(
             "Using full impedance curve for '%s' during optimization", source.label
         )
+
+    step_offset = float(getattr(source, "step_offset", 0.0))
+    if step_offset:
+        output.opt_imp = output.opt_imp - step_offset
 
     output.cau_res_opt = source.int_cau_res
     output.cau_cap_opt = source.int_cau_cap
@@ -113,6 +120,9 @@ def refine_identification(
         read_parameters()["opt_method"],
     )
 
+    opt_method = read_parameters()["opt_method"]
+    direct_fit = opt_method == "trf"
+    budget = {"opt_max_nfev": read_parameters()["opt_max_nfev"]} if direct_fit else {}
     output.fin_res, output.fin_cap, opt_result = opt_module.optimize_to_imp(
         output.init_opt_imp_res,
         output.init_opt_imp_cap,
@@ -120,7 +130,8 @@ def refine_identification(
         output.opt_imp,
         output.opt_log_time,
         read_parameters()["theo_delta"],
-        read_parameters()["opt_method"],
+        opt_method,
+        **budget,
     )
 
     logger.info(
@@ -130,8 +141,14 @@ def refine_identification(
         opt_result.message,
     )
 
-    output.fin_res_diff = opt_module.sort_and_lim_diff(output.fin_res)
-    output.fin_cap_diff = opt_module.sort_and_lim_diff(output.fin_cap)
+    output.optimization_result = opt_result
+    if direct_fit:
+        fitted = cast("DirectOptimizeResult", opt_result)
+        output.fin_res_diff = fitted.resistance
+        output.fin_cap_diff = fitted.capacity
+    else:
+        output.fin_res_diff = opt_module.sort_and_lim_diff(output.fin_res)
+        output.fin_cap_diff = opt_module.sort_and_lim_diff(output.fin_cap)
 
     output.theo_int_cau_res, output.theo_int_cau_cap = (
         opt_module.struc_params_to_func(
@@ -153,9 +170,14 @@ def refine_identification(
         output.fin_cap_diff,
     )
 
-    output.theo_imp_deriv, output.theo_impedance = opt_module.time_const_to_imp(
-        output.theo_log_time, output.theo_time_const
-    )
+    if direct_fit:
+        output.theo_impedance, output.theo_imp_deriv, _ = eng.rc_line_response(
+            output.theo_log_time, output.fin_res_diff, output.fin_cap_diff
+        )
+    else:
+        output.theo_imp_deriv, output.theo_impedance = opt_module.time_const_to_imp(
+            output.theo_log_time, output.theo_time_const
+        )
 
     output.init_theo_time_const = opt_module.struc_to_time_const(
         output.theo_log_time,
@@ -164,24 +186,37 @@ def refine_identification(
         output.init_opt_imp_cap_diff,
     )
 
-    output.init_theo_imp_deriv, output.init_theo_impedance = (
-        opt_module.time_const_to_imp(
+    if direct_fit:
+        output.init_theo_impedance, output.init_theo_imp_deriv, _ = eng.rc_line_response(
+            output.theo_log_time, output.init_opt_imp_res_diff, output.init_opt_imp_cap_diff
+        )
+    else:
+        output.init_theo_imp_deriv, output.init_theo_impedance = opt_module.time_const_to_imp(
             output.theo_log_time, output.init_theo_time_const
         )
-    )
 
-    output.back_imp_deriv, output.back_imp = opt_module.time_const_to_imp(
-        cast("RealArray", source.log_time_pad), cast("RealArray", source.time_spec)
-    )
+    spectrum_grid = cast("RealArray", source.log_time_pad)
+    spectrum = cast("RealArray", source.time_spec)
+    response_grid: RealArray | None = getattr(source, "native_response_axis", None)
+    if response_grid is None:
+        response_grid = spectrum_grid
+        output.back_imp_deriv, output.back_imp = opt_module.time_const_to_imp(spectrum_grid, spectrum)
+    else:
+        output.back_imp, output.back_imp_deriv = foster_response(response_grid, spectrum_grid, spectrum)
 
-    init_theo_impedance_int = np.interp(
-        output.opt_log_time, output.theo_log_time, output.init_theo_impedance
-    )
-    theo_impedance_int = np.interp(
-        output.opt_log_time, output.theo_log_time, output.theo_impedance
-    )
+    if direct_fit:
+        init_theo_impedance_int, _, _ = eng.rc_line_response(
+            output.opt_log_time, output.init_opt_imp_res_diff, output.init_opt_imp_cap_diff
+        )
+    else:
+        init_theo_impedance_int = np.interp(
+            output.opt_log_time, output.theo_log_time, output.init_theo_impedance
+        )
+        theo_impedance_int = np.interp(
+            output.opt_log_time, output.theo_log_time, output.theo_impedance
+        )
     back_imp_int = np.interp(
-        output.opt_log_time, cast("RealArray", source.log_time_pad), output.back_imp
+        output.opt_log_time, response_grid, output.back_imp
     )
 
     if publish is not None:
@@ -193,9 +228,12 @@ def refine_identification(
     forward_diff = optu.weighted_diff(
         output.opt_log_time, output.opt_imp, back_imp_int
     )
-    optimized_diff = optu.weighted_diff(
-        output.opt_log_time, output.opt_imp, theo_impedance_int
-    )
+    if direct_fit:
+        optimized_diff = opt_module.results_obj[-1]
+    else:
+        optimized_diff = optu.weighted_diff(
+            output.opt_log_time, output.opt_imp, theo_impedance_int
+        )
 
     logger.info(
         "Optimization metrics for '%s': initial=%.4e, forward=%.4e, optimized=%.4e",

@@ -1,0 +1,8 @@
+# Keep frozen inputs and checksummed results identical on every checkout.
+*.py text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.md text eol=lf
+SHA256SUMS text eol=lf
+*.gz binary
+*.png binary

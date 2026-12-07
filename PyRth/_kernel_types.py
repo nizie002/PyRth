@@ -71,6 +71,10 @@ if TYPE_CHECKING:
             self, capacitance: RealArray | None, resistance: RealArray | None,
         ) -> tuple[list[float], list[float]]: ...
 
+        def rc_line_response(
+            self, log_time: RealArray, resistance: RealArray, capacity: RealArray, *, jacobian: bool = ...,
+        ) -> tuple[RealArray, RealArray, RealArray]: ...
+
     utl: _Utilities
     mpu: _MPFRConversions
     flt: _Filters
@@ -79,6 +83,10 @@ if TYPE_CHECKING:
     class OptimizeResult:
         success: bool
         message: str
+
+    class DirectOptimizeResult(OptimizeResult):
+        resistance: RealArray
+        capacity: RealArray
 
     class TransientOptimizer:
         def __init__(self, parameters: object = ...) -> None: ...
@@ -95,10 +103,12 @@ if TYPE_CHECKING:
             self, resistance: RealArray, capacitance: RealArray, count: int,
         ) -> tuple[tuple[RealArray, RealArray, RealArray, RealArray], OptimizeResult]: ...
         def struc_x_sample(self, resistance: RealArray, capacitance: RealArray, count: int) -> ArrayPair: ...
+        results_obj: list[float]
         def sort_and_lim_diff(self, array: RealArray) -> RealArray: ...
         def optimize_to_imp(
             self, resistance: RealArray, capacitance: RealArray, log_time: RealArray,
             impedance: RealArray, measurement_log_time: RealArray, delta: float, method: str,
+            *, opt_max_nfev: int = ...,
         ) -> tuple[RealArray, RealArray, OptimizeResult]: ...
 
     class _Optimization:

@@ -6,6 +6,9 @@ from collections.abc import Callable
 import logging
 from typing import TYPE_CHECKING, cast
 
+from ._derivative import Array
+from ._step_auto import select_step_method
+
 if TYPE_CHECKING:
     from ._kernel_types import RealArray
     from .transient_core import StructureFunction
@@ -30,13 +33,33 @@ logger = logging.getLogger("PyRthLogger")
 def run_deconvolution(module: StructureFunction) -> None:
     if TYPE_CHECKING:
         module.perf_monitor = cast(PerformanceMonitor, module.perf_monitor)
-    logger.info(
-        "Running deconvolution for '%s' using mode '%s'",
-        module.label,
-        module.deconv_mode,
+    mode = module.deconv_mode
+    method = module.derivative_method
+    penalty = module.ridge_penalty
+    weighted = module.ridge_observability_weighted
+    if mode == "auto" and method == "auto":
+        with module.perf_monitor.section("step_auto_select"):
+            decision = select_step_method(cast(Array, module.log_time), cast(Array, module.impedance))
+        module.step_selection = decision
+        mode, method = decision.deconvolution, decision.derivative
+        penalty = decision.penalty if penalty is None else penalty
+        weighted = decision.weighted if weighted is None else weighted
+    elif mode == "auto":
+        mode = "bayesian"
+    module.selected_deconv_mode = mode
+    module.selected_derivative_method = (
+        "analytic_foster" if mode in ("ridge", "compact_foster")
+        else ("legacy" if method == "auto" else method)
     )
+    logger.info("Running deconvolution for '%s' using mode '%s'", module.label, mode)
 
-    if module.deconv_mode == "lasso":
+    if mode in ("ridge", "compact_foster"):
+        if penalty is None:
+            penalty = .006 if weighted else .002
+        with module.perf_monitor.section("z_fit_direct"):
+            module.z_fit_direct(mode, penalty, bool(weighted))
+        module.data_handlers.add("time_spec")
+    elif mode == "lasso":
         with module.perf_monitor.section("z_fit_lasso"):
             module.z_fit_lasso()
         logger.debug("Lasso deconvolution complete for '%s'", module.label)
@@ -47,7 +70,7 @@ def run_deconvolution(module: StructureFunction) -> None:
             module.z_fit_deriv()
         logger.debug("Z fit derivative completed for '%s'", module.label)
 
-        if module.deconv_mode == "fourier":
+        if mode == "fourier":
             logger.debug("Performing Fourier transform for '%s'", module.label)
             with module.perf_monitor.section("fft_signal"):
                 module.fft_signal()
@@ -57,13 +80,13 @@ def run_deconvolution(module: StructureFunction) -> None:
                 module.fft_time_spec()
             # Add FFT and time_spec handlers
             module.data_handlers.update(["fft", "time_spec"])
-        elif module.deconv_mode == "bayesian":
+        elif mode == "bayesian":
             logger.debug("Performing Bayesian deconvolution for '%s'", module.label)
             with module.perf_monitor.section("bayesian_deconvolution"):
                 module.perform_bayesian_deconvolution()
             # Add time_spec handler for Bayesian
             module.data_handlers.add("time_spec")
-        elif module.deconv_mode == "adaptive":
+        elif mode == "adaptive":
             logger.debug("Performing adaptive deconvolution for '%s'", module.label)
             with module.perf_monitor.section("bayesian_deconvolution"):
                 module.perform_bayesian_deconvolution()

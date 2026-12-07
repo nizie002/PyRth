@@ -114,7 +114,7 @@ def test_failed_set_keeps_second_parameters_and_first_normalization():
 def test_standard_spectrum_only_reconstructs_without_cauer():
     evaluation = Evaluation()
     module = evaluation.standard_module({
-        "data": trace(), "calc_struc": False, "perf_eval": True,
+        "data": trace(), "deconv_mode": "bayesian", "calc_struc": False, "perf_eval": True,
         "save_back_impedance": True, "bay_steps": 12, "log_time_size": 60,
     })
     assert evaluation.modules[module.label] is module
@@ -138,7 +138,7 @@ def test_failed_backward_stage_keeps_standard_normalization(monkeypatch):
     monkeypatch.setattr(transient_scripts.trop.TransientOptimizer, "time_const_to_imp", fail_reconstruction)
     with pytest.raises(ArithmeticError, match="backward reconstruction failed"):
         evaluation.standard_module({
-            "data": trace(), "normalize_impedance_to_previous": True,
+            "data": trace(), "deconv_mode": "bayesian", "normalize_impedance_to_previous": True,
             "save_back_impedance": True, "bay_steps": 12, "log_time_size": 60,
         })
     assert evaluation.parameters["save_back_impedance"] is True
@@ -151,7 +151,7 @@ def test_optimization_keeps_identification_views(use_extrapolated):
     evaluation = Evaluation()
     unrelated = evaluation.standard_module({"data": trace() * (1., 3.), "only_make_z": True})
     fitted = evaluation.optimization_module({
-        "data": trace(), "only_make_z": False, "label": "fitted", "bay_steps": 12,
+        "data": trace(), "deconv_mode": "bayesian", "only_make_z": False, "label": "fitted", "bay_steps": 12,
         "log_time_size": 60, "lower_fit_limit": 0.02,
         "opt_use_extrapolate": use_extrapolated, "struc_init_method": "x_sampling",
         "opt_model_layers": 2, "theo_time": [1e-6, 2.], "theo_time_size": 200,
@@ -389,7 +389,7 @@ def test_prediction_publishes_the_selected_response_and_power_views(evaluation_t
         "theo_time": [1e-6, 2.], "theo_time_size": 211, "theo_delta": 0.08,
     })
     if evaluation_type == "standard":
-        log_time, derivative = module.log_time_pad, module.imp_deriv_interp
+        log_time, derivative = module.response_log_time, module.imp_deriv_interp
         assert module.cau_res.size == 0
     else:
         log_time, derivative = module.theo_log_time, module.theo_imp_deriv
@@ -429,7 +429,7 @@ def test_prediction_failure_exposes_partial_result_to_stage_hook(monkeypatch):
         })
     module, = identified
     assert np.shares_memory(module.power_function, power)
-    assert module.reference_time.shape == module.log_time_pad.shape
+    assert module.reference_time.shape == module.response_log_time.shape
     assert module.lin_time.shape == module.power_function_int.shape == module.impulse_response_int.shape
     assert not hasattr(module, "predicted_temperature")
     assert "prediction" not in module.data_handlers
@@ -501,7 +501,7 @@ def test_prediction_reuses_one_fit_across_excitations(kind, monkeypatch, tmp_pat
             "model": source, "evaluation_type": "standard", "power_data": excitation_a, "label": "original",
         })
         np.testing.assert_array_equal(
-            original.reference_impulse_response, source.imp_deriv_interp / np.exp(source.log_time_pad),
+            original.reference_impulse_response, source.imp_deriv_interp / np.exp(source.response_log_time),
         )
         assert calls == ["optimization", "standard"]
 
@@ -579,7 +579,7 @@ def test_reused_optimization_retains_the_original_response_and_uses_call_local_s
 @pytest.mark.parametrize("kind", ["reversed", "tiny_step"])
 def test_optimization_rejects_an_invalid_reused_spectrum_grid(kind, monkeypatch):
     evaluation = Evaluation()
-    model = evaluation.standard_module({"data": trace(), "bay_steps": 12, "log_time_size": 60})
+    model = evaluation.standard_module({"data": trace(), "deconv_mode": "bayesian", "bay_steps": 12, "log_time_size": 60})
     if kind == "reversed":
         model.log_time_pad = model.log_time_pad[::-1]
     else:
@@ -617,7 +617,7 @@ def test_prediction_can_reuse_a_theoretical_model_from_another_evaluation():
 def test_prediction_rejects_an_invalid_edited_response(problem):
     evaluation = Evaluation()
     source = evaluation.standard_module({
-        "data": trace(), "bay_steps": 12, "log_time_size": 60, "calc_struc": False,
+        "data": trace(), "deconv_mode": "bayesian", "bay_steps": 12, "log_time_size": 60, "calc_struc": False,
     })
     if problem == "nonfinite":
         source.imp_deriv_interp[0] = np.nan

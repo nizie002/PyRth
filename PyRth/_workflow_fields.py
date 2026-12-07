@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import TypedDict
 
-    from ._kernel_types import RealArray
+    from ._kernel_types import OptimizeResult, RealArray
 
     class TheoryGrid(TypedDict):
         theo_time: Sequence[float]
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         opt_model_layers: int
         struc_init_method: str
         opt_method: str
+        opt_max_nfev: int
 
 
 class OptimizationSource(Protocol):
@@ -57,6 +58,8 @@ class IdentificationInput(NamedTuple):
     time_spec: RealArray
     lower_fit_limit: float | None
     opt_use_extrapolate: bool = False
+    native_response_axis: RealArray | None = None
+    step_offset: float = 0.0
 
 
 class TheorySource(Protocol):
@@ -100,6 +103,7 @@ class OptimizationOutput(TheoryOutput, Protocol):
     init_theo_time_const: RealArray
     opt_imp: RealArray
     opt_log_time: RealArray
+    optimization_result: OptimizeResult
 
 class PredictionSource(Protocol):
     @property

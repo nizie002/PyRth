@@ -15,11 +15,109 @@ import math
 import numpy as np
 import scipy.optimize as opt
 
+from scipy.interpolate import CubicSpline
+
+from . import transient_engine as eng
+from .transient_defaults import DEFAULT_EVAL
 from .utils import transient_utils as utl
 from .utils import optimizer_utils as optu
 
 logger = logging.getLogger("PyRthLogger")
 
+
+class _LineResidual:
+    """Weighted step-response residual and analytic Jacobian on measurement times."""
+
+    def __init__(self, log_time, impedance):
+        self.log_time = np.asarray(log_time, dtype=float)
+        self.impedance = np.asarray(impedance, dtype=float)
+        if (
+            self.log_time.ndim != 1
+            or self.log_time.size < 2
+            or self.log_time.shape != self.impedance.shape
+            or not np.all(np.isfinite(self.log_time))
+            or not np.all(np.isfinite(self.impedance))
+        ):
+            raise ValueError("Expected matching finite log-time and impedance vectors.")
+        spacing = np.diff(self.log_time)
+        span = self.log_time[-1] - self.log_time[0]
+        if np.any(spacing < 0) or span <= 0 or self.impedance[-1] <= 0:
+            raise ValueError(
+                "Fit requires increasing times and positive terminal impedance."
+            )
+        self.scale = self.impedance[-1]
+        self.weights = np.sqrt((np.r_[spacing, 0] + np.r_[0, spacing]) / (2 * span))
+        # Interpolate the smooth prediction only. Every measurement retains
+        # its trapezoidal weight, including on irregularly sampled traces.
+        count = max(4, int(np.ceil(span / 0.08)) + 1)
+        self.grid = (
+            np.linspace(self.log_time[0], self.log_time[-1], count)
+            if count < len(self.log_time)
+            else self.log_time
+        )
+        self._previous = None
+        self._residual = None
+        self._jacobian = None
+
+    def sections(self, x):
+        n = len(x) // 2
+        relative = np.exp(np.r_[x[1:n], 0.0])
+        fractions = relative / relative.sum()
+        return self.scale * np.exp(x[0]) * fractions, np.exp(x[n:]), fractions
+
+    def evaluate(self, x):
+        if self._previous is None or not np.array_equal(x, self._previous):
+            resistance, capacity, fractions = self.sections(x)
+            n = len(capacity)
+            response, _, jac = eng.rc_line_response(
+                self.grid, resistance, capacity, jacobian=True
+            )
+            # Chain rule from log(R_i) to log(total R) and log(R_i/R_last).
+            by_total = jac[:, :n].sum(axis=1)
+            jac[:, 1:n] = jac[:, : n - 1] - by_total[:, None] * fractions[:-1]
+            jac[:, 0] = by_total
+            if self.grid is not self.log_time:
+                response = CubicSpline(self.grid, response)(self.log_time)
+                jac = CubicSpline(self.grid, jac)(self.log_time)
+            weight = self.weights / self.scale
+            self._residual = (response - self.impedance) * weight
+            self._jacobian = jac * weight[:, None]
+            self._previous = x.copy()
+        return self._residual, self._jacobian
+
+    def solve(self, resistance, capacity, budget):
+        n = len(resistance)
+        log_c = np.log(capacity)
+        start = np.r_[
+            np.log(resistance.sum() / self.scale),
+            np.log(resistance[:-1] / resistance[-1]),
+            log_c,
+        ]
+        # Give even a one-section seed room to change its time constant.
+        log_scale = np.log(self.scale)
+        lower = np.r_[
+            np.log(1e-8),
+            np.full(n - 1, -32),
+            np.minimum(log_c - 4, self.log_time[0] - log_scale - 12),
+        ]
+        upper = np.r_[
+            np.log(1.3),
+            np.full(n - 1, 32),
+            np.maximum(log_c + 4, self.log_time[-1] - log_scale + 12),
+        ]
+        result = opt.least_squares(
+            lambda x: self.evaluate(x)[0],
+            np.clip(start, lower, upper),
+            jac=lambda x: self.evaluate(x)[1],
+            bounds=(lower, upper),
+            method="trf",
+            max_nfev=budget,
+            ftol=1e-9,
+            xtol=1e-9,
+            gtol=1e-12,
+        )
+        result.resistance, result.capacity, _ = self.sections(result.x)
+        return result
 
 class TransientOptimizer:
     """Encapsulates the structure/impedance optimisation workflow.
@@ -144,6 +242,8 @@ class TransientOptimizer:
 
         The original cumulative axes ``x``/``y`` are interpolated onto ``N``
         biased linspace samples so the hot-side receives slightly more detail."""
+        if n == 1:
+            return x[-1:], y[-1:]
         new_x = np.linspace(x[0], 0.03 * x[0] + 0.97 * x[-1], n, endpoint=True)
         new_y = np.interp(new_x, x, y)
         return new_x, new_y
@@ -197,6 +297,14 @@ class TransientOptimizer:
         n_fine = int(1e4)
         res_fine = np.linspace(res[0], res[-1], n_fine)
         cap_log_fine = np.interp(res_fine, res, cap_log)
+        if n == 1:
+            # C(R) = slope * R. The L2 optimum in log C is its mean log slope.
+            positive = res_fine > 0
+            slope = np.exp(np.mean(cap_log_fine[positive] - np.log(res_fine[positive])))
+            r = np.asarray(res_l[-1:])
+            c = r * slope
+            result = opt.OptimizeResult(success=True, message="Single uniform line")
+            return (r, c, r.copy(), c.copy()), result
         r_init, c_init_log = self.generate_init_vals(n, res, cap_log)
         c_init = np.exp(c_init_log)
         init_vect = np.concatenate([r_init, c_init_log])
@@ -223,7 +331,7 @@ class TransientOptimizer:
         turning sorted samples into their successive differences and clamping
         the minimum delta.
         """
-        arr = np.sort(arr, kind="stable")
+        arr = np.sort(np.asarray(arr, dtype=float), kind="stable")
         arr[1:] = arr[1:] - arr[:-1]
         arr[arr < 1e-10] = 1e-10
         # avoid small differences that break the nummerics
@@ -269,13 +377,63 @@ class TransientOptimizer:
         log_time,
         theo_delta,
         opt_method="COBYLA",
+        *,
+        opt_max_nfev=DEFAULT_EVAL.opt_max_nfev,
     ):
         """Run SciPy optimisation to match the impedance trace.
 
         Starting from ``res_init``/``cap_init`` and the theoretical axis
         ``theo_log_time``, the routine configures bounds, runs Powell or COBYLA
-        against :meth:`to_minimize_imp`, logs intermediate results, and returns
+        against :meth:`to_minimize_imp`, or fits the direct step response with
+        bounded trust-region least squares. The method returns
         the best ladder alongside the SciPy metadata."""
+        if opt_method == "trf":
+            if (
+                isinstance(opt_max_nfev, bool)
+                or not isinstance(opt_max_nfev, (int, np.integer))
+                or opt_max_nfev < 1
+            ):
+                raise ValueError("opt_max_nfev must be a positive integer.")
+            residual = _LineResidual(log_time, impedance)
+            result = residual.solve(
+                self.sort_and_lim_diff(res_init),
+                self.sort_and_lim_diff(cap_init),
+                opt_max_nfev,
+            )
+            label = (
+                self.parameters.get("label", "unnamed")
+                if isinstance(self.parameters, dict)
+                else getattr(self.parameters, "label", "unnamed")
+            )
+            if result.status == 0:
+                logger.warning(
+                    "%s impedance fit for '%s' reached its limit of %d residual evaluations "
+                    "before convergence. Inspect the returned fit and its interfaces. "
+                    "To allow more evaluations, increase opt_max_nfev.",
+                    opt_method,
+                    label,
+                    result.nfev,
+                )
+            elif result.active_mask[0] == 1:
+                logger.warning(
+                    "TRF impedance fit for '%s' reached its total-resistance bound "
+                    "of %.4g K/W. Check the observation window before interpreting "
+                    "the fitted resistance.",
+                    label,
+                    1.3 * residual.scale,
+                )
+            self.eval_count += result.nfev
+            res = np.cumsum(result.resistance)
+            cap = np.cumsum(result.capacity)
+            self.results_res = res[None, :]
+            self.results_cap = cap[None, :]
+            self.results_obj = [
+                np.linalg.norm(result.fun)
+                * residual.scale
+                * np.sqrt(np.ptp(residual.log_time))
+            ]
+            return res, cap, result
+
         N = len(res_init)
         cap_init_log = np.log(cap_init)
         cap_min = np.amin(cap_init_log)

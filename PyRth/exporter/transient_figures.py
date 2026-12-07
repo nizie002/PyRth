@@ -140,7 +140,7 @@ class DerivFigure(StructureFigure):
 
     def plot_module_data(self, module):
         self.ax.semilogx(
-            np.exp(module.log_time_pad),
+            np.exp(module.response_log_time),
             module.imp_deriv_interp,
             marker="o",
             lw=1.5,
@@ -164,7 +164,7 @@ class BzFigure(StructureFigure):
     def plot_module_data(self, module):
         bz_values = np.asarray(module.bz_curve if module.bz_curve is not None else [])
         log_time = np.asarray(
-            module.log_time_pad if module.log_time_pad is not None else []
+            module.response_log_time if module.response_log_time is not None else []
         )
 
         if bz_values.size == 0 or log_time.size == 0:
@@ -510,7 +510,7 @@ class BackwardsImpDerivFigure(StructureFigure):
 
     def plot_module_data(self, module):
         self.ax.semilogx(
-            np.exp(module.log_time_pad),
+            np.exp(module.response_log_time),
             module.imp_deriv_interp,
             linewidth=1.0,
             label="orig. deriv. " + module.label,
@@ -518,7 +518,7 @@ class BackwardsImpDerivFigure(StructureFigure):
             color='blue',
         )
         self.ax.semilogx(
-            np.exp(module.log_time_pad),
+            np.exp(module.response_log_time),
             module.back_imp_deriv,
             linewidth=0.0,
             marker="o",
@@ -533,7 +533,7 @@ class BackwardsImpDerivFigure(StructureFigure):
 
         difference = module.back_imp_deriv - module.imp_deriv_interp
         ax2.semilogx(
-            np.exp(module.log_time_pad),
+            np.exp(module.response_log_time),
             difference,
             linewidth=0.75,
             marker="x",
@@ -559,7 +559,7 @@ class BackwardsImpFigure(StructureFigure):
 
     def plot_module_data(self, module):
         time_orig = np.exp(module.log_time)
-        time_pad = np.exp(module.log_time_pad)
+        time_pad = np.exp(module.response_log_time)
 
         self.ax.semilogx(
             time_orig,
@@ -630,7 +630,7 @@ class TheoBackwardsImpFigure(StructureFigure):
 
     def plot_module_data(self, module):
         self.ax.semilogx(
-            np.exp(module.log_time_pad),
+            np.exp(module.response_log_time),
             module.back_imp,
             linewidth=3,
             marker="o",

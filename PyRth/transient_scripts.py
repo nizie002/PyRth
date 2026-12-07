@@ -467,7 +467,7 @@ class Evaluation:
             self.parameters = dbase.validate_and_merge_defaults(options, self.parameters)
             output = _reuse_workspace(
                 self.parameters, model,
-                ("opt_method", "struc_init_method", "opt_model_layers",
+                ("opt_method", "opt_max_nfev", "struc_init_method", "opt_model_layers",
                  "theo_time", "theo_time_size", "theo_delta"),
                 {
                     "evaluation_type": "optimization",

@@ -1,0 +1,20 @@
+# Checking the adaptive ridge default
+
+Run the following command from the repository root to compare the standard
+package default with the fixed ridge penalties 0.002 and 0.006 on synthetic
+networks with known thermal properties.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.ridge_default --out ridge-results
+```
+
+The seeded check uses 64 reference networks, two sampling densities and four
+noise levels. It compares Foster spectra and Cauer structure functions on
+512 paired inputs. A separate low-noise control uses tuned LOWESS/SURE and
+Bayesian inversion with the injected noise level supplied to the estimator.
+The command writes per-fit rows, timings, summaries and source fingerprints.
+Use the [estimator guide](../../../../docs/theory/algorithms/step_estimators.rst)
+for the penalty rule, metric definitions and limitations.
+
+[Grid and noise summary](summary.csv) · [Paired effects](paired-effects.csv) ·
+[Low-noise control](low-noise-summary.csv) · [Run metadata](run.json)

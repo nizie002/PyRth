@@ -16,7 +16,7 @@ from ._model_workflows import convolve_response, linear_impulse_response, refine
 from ._workflow_fields import IdentificationInput, OptimizationOutput, PredictionOutput
 from ._workflows import run_standard_graph
 from .transient_core import StructureFunction
-from .transient_defaults import StructureParameters, validate_and_merge_defaults
+from .transient_defaults import EvalDefaults, StructureParameters, validate_and_merge_defaults
 from .utils.perf_monitor import PerformanceMonitor
 
 if TYPE_CHECKING:
@@ -205,6 +205,9 @@ class Identification:
     int_cau_cap: _ResultArray
     time_spec: _ResultArray
     response: LogResponse
+    spectrum_log_time: _ResultArray
+    native_response: bool
+    step_offset: float
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -254,24 +257,31 @@ def _identify(node: Identify) -> Identification:
     if TYPE_CHECKING:
         # This graph's Identify settings always request spectrum and structure.
         result = cast(SpectrumStage, result)
+    spectrum_grid = _readonly(result.log_time_pad)
+    native = result.native_response_axis
+    response_grid = spectrum_grid if native is None else _readonly(native)
     return Identification(
         node, _readonly(result.time), _readonly(result.log_time),
         _readonly(result.impedance), _readonly(result.int_cau_res),
         _readonly(result.int_cau_cap), _readonly(result.time_spec),
-        LogResponse(_readonly(result.log_time_pad), _readonly(result.imp_deriv_interp)),
+        LogResponse(response_grid, _readonly(result.imp_deriv_interp)),
+        spectrum_grid, native is not None, result.step_offset,
     )
 
 
 def _optimize(node: Optimize, identity: Identification) -> Fit:
     source = IdentificationInput(
         "graph", identity.time._buffer, identity.log_time._buffer, identity.impedance._buffer,
-        identity.int_cau_res._buffer, identity.int_cau_cap._buffer, identity.response.log_time._buffer,
+        identity.int_cau_res._buffer, identity.int_cau_cap._buffer, identity.spectrum_log_time._buffer,
         identity.time_spec._buffer, node.minimum_time,
+        native_response_axis=identity.response.log_time._buffer if identity.native_response else None,
+        step_offset=identity.step_offset,
     )
     parameters: FitOptions = {
         "theo_time": node.time_range, "theo_time_size": node.grid_size,
         "theo_delta": node.contour_angle, "opt_model_layers": node.layers,
         "struc_init_method": node.initial_model, "opt_method": node.method,
+        "opt_max_nfev": EvalDefaults.opt_max_nfev,
     }
     # The co-located stage writes every result field before we read it.
     work = cast(OptimizationOutput, SimpleNamespace())

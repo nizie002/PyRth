@@ -15,6 +15,8 @@ from ._ensemble_workflows import (
 from ._estimator_strategies import LogResponse, available_response, validate_optimization_input
 from ._execution import Execution, Plan
 from ._model_workflows import build_theoretical_response, convolve_response, linear_impulse_response, refine_identification
+from ._step_auto import select_step_method
+from ._step_fit import foster_response
 from ._workflows import run_standard_graph
 
 if TYPE_CHECKING:
@@ -38,7 +40,13 @@ logger = logging.getLogger("PyRthLogger")
 
 
 def _reconstruct(module: StructureFunction, spectrum: SpectrumStage, optimizer: TransientOptimizer) -> None:
-    module.back_imp_deriv, module.back_imp = optimizer.time_const_to_imp(spectrum.log_time_pad, spectrum.time_spec)
+    if getattr(module, "_response_log_time", None) is not None:
+        module.back_imp, module.back_imp_deriv = foster_response(
+            module.response_log_time, cast("RealArray", module.crop_log_time),
+            cast("RealArray", module.therm_resist_fost),
+        )
+    else:
+        module.back_imp_deriv, module.back_imp = optimizer.time_const_to_imp(spectrum.log_time_pad, spectrum.time_spec)
 
 
 class _FitRequest(NamedTuple):
@@ -84,10 +92,16 @@ def _fit_existing_source(
     output.int_cau_res, output.int_cau_cap = source.int_cau_res.copy(), source.int_cau_cap.copy()
     output.log_time_pad = cast("RealArray", source.log_time_pad).copy()
     output.time_spec = cast("RealArray", source.time_spec).copy()
+    response_grid: RealArray | None = getattr(source, "native_response_axis", None)
+    if response_grid is not None:
+        output._response_log_time = response_grid.copy()
+        output.selected_deconv_mode = getattr(source, "selected_deconv_mode", output.selected_deconv_mode)
+    output.step_selection = getattr(source, "step_selection", None)
+    output.step_offset = float(getattr(source, "step_offset", 0.0))
     if response is not None:
         derivative = response.derivative.copy()
         output.imp_deriv_interp = derivative
-        if response.log_time is not source.log_time_pad:
+        if response.log_time is not source.log_time_pad and response.log_time is not response_grid:
             output._identified_response = LogResponse(response.log_time.copy(), derivative)
     return _FitRequest(output, output, read_parameters)
 
@@ -216,6 +230,7 @@ class _Bootstrap(NamedTuple):
     evaluate: ReadModel
     project: ProjectReplica
     summarize: StructureIntervals
+    step_options: dict[str, object] | None = None
 
 
 def _bootstrap_reference(
@@ -229,7 +244,7 @@ def _bootstrap_reference(
         width = reference.theo_impedance[-1] / cast(float, read_parameters()["signal_to_noise_ratio"])
         read_parameters()["expected_var"] = width
         logger.debug(
-            "Bootstrapping from theoretical data for '%s' with expected variance %.4e",
+            "Bootstrapping from theoretical data for '%s' with noise standard deviation %.4e",
             reference.label, width,
         )
     else:
@@ -246,14 +261,31 @@ def _bootstrap_reference(
         # Replica evaluations may overwrite the projector's buffers.
         measured = _MeasuredSampling(np.exp(projection.log_time), projection.smoothed.copy())
         logger.debug(
-            "Bootstrapping from measured data for '%s' with fitted variance %.4e",
-            reference.label, width,
+            "Bootstrapping from measured data for '%s' with fitted noise standard deviation %.4e",
+            reference.label, abs(width),
         )
 
     read_parameters()["input_mode"] = "impedance"
     seed = cast(int | None, read_parameters().get("random_seed"))
     rng = np.random.default_rng(seed) if seed is not None else np.random.default_rng()
-    return _Bootstrap(reference, width, rng, measured, repetitions, read_parameters, evaluate, project, summarize)
+    step_options = None
+    parameters = read_parameters()
+    if parameters.get("deconv_mode") == parameters.get("derivative_method") == "auto":
+        decision = getattr(reference, "step_selection", None)
+        if decision is None:
+            decision = select_step_method(
+                reference.theo_log_time if measured is None else projection.log_time,
+                reference.theo_impedance if measured is None else measured.center,
+            )
+        step_options = {
+            "deconv_mode": decision.deconvolution,
+            "ridge_penalty": decision.penalty if parameters.get("ridge_penalty") is None else parameters["ridge_penalty"],
+            "ridge_observability_weighted": (
+                decision.weighted if parameters.get("ridge_observability_weighted") is None
+                else parameters["ridge_observability_weighted"]
+            ),
+        }
+    return _Bootstrap(reference, width, rng, measured, repetitions, read_parameters, evaluate, project, summarize, step_options)
 
 
 def _draw_replica(run: _Bootstrap, index: int) -> tuple[_Bootstrap, RealArray]:
@@ -273,8 +305,17 @@ def _draw_replica(run: _Bootstrap, index: int) -> tuple[_Bootstrap, RealArray]:
 
 def _evaluate_replica(prepared: tuple[_Bootstrap, RealArray]) -> ReplicaResult:
     run, data = prepared
-    run.read_parameters()["data"] = data
-    return run.project(run.evaluate())
+    parameters = run.read_parameters()
+    parameters["data"] = data
+    if run.step_options is None:
+        return run.project(run.evaluate())
+    previous = {key: parameters.get(key) for key in run.step_options}
+    parameters.update(run.step_options)
+    try:
+        return run.project(run.evaluate())
+    finally:
+        # Evaluation may replace its mapping during validation.
+        run.read_parameters().update(previous)
 
 
 def _aggregate_replicas(run: _Bootstrap) -> StructureFunction:

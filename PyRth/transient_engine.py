@@ -55,6 +55,7 @@ def derivative(
     expected_var,
     pad_factor_pre,
     pad_factor_after,
+    repaired=False,
 ):
     """Compute smoothed impedance and derivative on a log-time grid."""
 
@@ -73,6 +74,8 @@ def derivative(
     log_time_delta = (log_time[-1] - log_time[0]) / log_time_size
 
     lent = len(log_time)
+    if repaired:
+        minimum_window_size = min(lent, max(4, minimum_window_size))
     leni = len(log_time_interp)
     pad_number_pre = int(log_time_size * pad_factor_pre)
     pad_number_after = int(log_time_size * pad_factor_after)
@@ -125,6 +128,8 @@ def derivative(
             )
 
             index = max(np.searchsorted(log_time, t_val), min_index)
+            if repaired:
+                index = min(lent - 1, index)
             center_time = log_time[index]
 
             up_bound = np.searchsorted(log_time, t_val + window_length) + 1
@@ -141,6 +146,10 @@ def derivative(
             while up_bound > lent:
                 up_bound -= 1
                 low_bound -= 1
+
+            if repaired:
+                low_bound = max(0, min(low_bound, index))
+                up_bound = min(lent, max(up_bound, index + 1))
 
             t_frame = log_time[low_bound:up_bound]
             z_frame = impedance[low_bound:up_bound]
@@ -159,20 +168,31 @@ def derivative(
             poly_value = coefs[0] * t_val + coefs[1]
 
             var = expected_var**2
-            dif_spread = 0.1
+            if repaired:
+                # The local line is linear in y. Its prediction sensitivity
+                # is the appropriate Stein correction even at a zero level.
+                total = np.sum(weight)
+                mean_time = np.dot(weight, t_frame) / total
+                centered_time = t_frame - mean_time
+                moment = np.sum(weight * centered_time**2)
+                diff_term = abs(weight[center_index] * (
+                    1 / total + (t_val - mean_time) * centered_time[center_index] / moment
+                ))
+            else:
+                dif_spread = 0.1
 
-            z_frame_copy = z_frame.copy()
-            z_frame_copy[center_index] = impedance[index] - dif_spread * poly_value
-            coefs_lower = polyfit(t_frame, z_frame_copy, weight)
-            polval_lower = coefs_lower[0] * t_val + coefs_lower[1]
+                z_frame_copy = z_frame.copy()
+                z_frame_copy[center_index] = impedance[index] - dif_spread * poly_value
+                coefs_lower = polyfit(t_frame, z_frame_copy, weight)
+                polval_lower = coefs_lower[0] * t_val + coefs_lower[1]
 
-            z_frame_copy[center_index] = impedance[index] + dif_spread * poly_value
-            coefs_upper = polyfit(t_frame, z_frame_copy, weight)
-            polval_upper = coefs_upper[0] * t_val + coefs_upper[1]
+                z_frame_copy[center_index] = impedance[index] + dif_spread * poly_value
+                coefs_upper = polyfit(t_frame, z_frame_copy, weight)
+                polval_upper = coefs_upper[0] * t_val + coefs_upper[1]
 
-            diff_term = abs(
-                (polval_upper - polval_lower) / (2 * dif_spread * poly_value)
-            )
+                diff_term = abs(
+                    (polval_upper - polval_lower) / (2 * dif_spread * poly_value)
+                )
 
             estimator = (
                 poly_value**2
@@ -495,3 +515,78 @@ def lanczos_inner(cap_fost=np.array([]), res_fost=np.array([])):
         if not np.isfinite(dc) or abs(sum(res) - dc) > dc_rtol * dc:
             raise FloatingPointError("Lanczos ladder lost representable DC resistance")
     return res, cap
+
+
+def _talbot_contour(order=16):
+    """Fixed Talbot nodes and step-response weights (Abate & Whitt, eq. 42)."""
+    theta = np.arange(1, order) * (np.pi / order)
+    cot = 1.0 / np.tan(theta)
+    nodes = (0.4 * order) * np.r_[1, theta * (cot + 1j)]
+    slope = np.r_[0.5, 1 + 1j * (theta * (1 + cot**2) - cot)]
+    return nodes, 0.4 * np.exp(nodes) * slope / nodes
+
+
+_STEP_CONTOUR = _talbot_contour()
+
+
+@njit(cache=True)
+def _invert_rc_line(log_time, resistance, capacity, nodes, weights, with_jacobian):
+    """Invert Z(s)/s and Z(s) for a unit step into cascaded uniform lines."""
+    layers = len(resistance)
+    response = np.zeros(len(log_time))
+    log_derivative = np.zeros(len(log_time))
+    jacobian = np.zeros((len(log_time), 2 * layers if with_jacobian else 0))
+    d_load = np.empty(layers, np.complex128)
+    d_log_r = np.empty(layers, np.complex128)
+    d_log_c = np.empty(layers, np.complex128)
+    for i in range(len(log_time)):
+        inv_time = np.exp(-log_time[i])
+        for node, weight in zip(nodes, weights):
+            load = 0j  # isothermal termination
+            for j in range(layers - 1, -1, -1):
+                gamma = np.sqrt(node * inv_time * resistance[j] * capacity[j])
+                z0 = resistance[j] / gamma
+                u = load / z0
+                h = 1.0 + 0j if gamma.real > 20 else np.tanh(gamma)
+                den = 1 + h * u
+                z = z0 * ((u + h) / den)
+                if with_jacobian:
+                    # Chain rule through z0 and gamma, then through the load.
+                    d_load[j] = (1 - h * h) / (den * den)
+                    by_z0 = z - load * d_load[j]
+                    by_gamma = z0 * gamma * (1 - u * u) * d_load[j]
+                    d_log_r[j] = 0.5 * (by_z0 + by_gamma)
+                    d_log_c[j] = 0.5 * (by_gamma - by_z0)
+                load = z
+            response[i] += (weight * load).real
+            log_derivative[i] += (weight * node * load).real
+            if with_jacobian:
+                upstream = weight
+                for j in range(layers):
+                    jacobian[i, j] += (upstream * d_log_r[j]).real
+                    jacobian[i, layers + j] += (upstream * d_log_c[j]).real
+                    upstream *= d_load[j]
+    return response, log_derivative, jacobian
+
+
+def rc_line_response(log_time, resistance, capacity, *, jacobian=False):
+    """Return step impedance, dZ/d(ln t), and optional log-section sensitivities."""
+    resistance = np.asarray(resistance, dtype=float)
+    capacity = np.asarray(capacity, dtype=float)
+    log_time = np.asarray(log_time, dtype=float)
+    if (
+        resistance.ndim != 1
+        or resistance.size == 0
+        or resistance.shape != capacity.shape
+        or np.any(resistance <= 0)
+        or np.any(capacity <= 0)
+        or not np.all(np.isfinite(resistance))
+        or not np.all(np.isfinite(capacity))
+    ):
+        raise ValueError(
+            "Expected one positive, finite resistance and capacity per section."
+        )
+    if log_time.ndim != 1 or not np.all(np.isfinite(log_time)):
+        raise ValueError("Expected a finite log-time vector.")
+    nodes, weights = _STEP_CONTOUR
+    return _invert_rc_line(log_time, resistance, capacity, nodes, weights, jacobian)

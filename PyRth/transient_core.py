@@ -5,6 +5,8 @@ measurements into structure functions and equivalent Foster/Cauer ladders.
 It orchestrates ingest, deconvolution, spectrum conditioning, and the
 conversion algorithms described throughout the theory docs.
 """
+from __future__ import annotations
+
 import logging
 from typing import Any, Iterable, Mapping, TYPE_CHECKING, cast
 import gmpy2 as gp
@@ -16,7 +18,10 @@ from sklearn.linear_model import Lasso, LassoCV
 from sklearn.metrics import r2_score
 
 from . import transient_defaults as dbase
-from ._derivative import differentiate
+from ._derivative import DerivativeResult, differentiate
+from ._step_auto import StepSelection
+from ._step_fit import check_trace, compact_fit, foster_response, ridge_fit
+from ._step_smoothing import Smoother, covariance_lowess, monotone_spline
 
 if TYPE_CHECKING:
     from typing import Literal
@@ -25,7 +30,7 @@ if TYPE_CHECKING:
     from gmpy2 import mpfr
     from numpy.typing import NDArray
     from ._estimator_strategies import LogResponse
-    from ._kernel_types import RealArray as Array, ComplexArray, eng, flt, mpu, utl
+    from ._kernel_types import RealArray as Array, ComplexArray, OptimizeResult, eng, flt, mpu, utl
 else:
     from . import transient_filter_functions as flt
     from .utils import transient_utils as utl
@@ -82,6 +87,7 @@ class StructureFunction(dbase.StructureParameters):
         fin_cap_diff: Array
         fin_res: Array
         fin_res_diff: Array
+        optimization_result: OptimizeResult
         gauss_curve: Array
         hist: Array
         impulse_response_int: Array
@@ -138,6 +144,12 @@ class StructureFunction(dbase.StructureParameters):
         super().__init__(**dbase.parameters_to_dict(param_instance))
 
         self.io_manager: object | None = None
+        self.step_offset = 0.0
+        self.step_selection: StepSelection | None = None
+        self.selected_deconv_mode = self.deconv_mode
+        self.selected_derivative_method = self.derivative_method
+        self._step_smoother: Smoother | None = None
+        self._response_log_time: Array | None = None
 
         self.data_handlers: set[str] = set()
 
@@ -494,19 +506,29 @@ class StructureFunction(dbase.StructureParameters):
         if TYPE_CHECKING:
             self.impedance = cast(Array, self.impedance)
             self.log_time = cast(Array, self.log_time)
-        result = differentiate(
-            self.impedance,
-            self.log_time,
-            self.log_time_size,
-            self.window_increment,
-            self.minimum_window_length,
-            self.maximum_window_length,
-            self.minimum_window_size,
-            self.min_index,
-            self.expected_var,
-            self.pad_factor_pre,
-            self.pad_factor_after,
-        )
+        method = getattr(self, "selected_derivative_method", getattr(self, "derivative_method", "legacy"))
+        if method in ("covariance_lowess", "monotone_spline"):
+            self._step_smoother = (
+                covariance_lowess(self.log_time, self.impedance, self.smooth_derivative_endpoints)
+                if method == "covariance_lowess" else monotone_spline(self.log_time, self.impedance)
+            )
+            result = self._smoother_grid(self._step_smoother)
+        elif method in ("legacy", "auto", "tuned_lowess_sure"):
+            repaired = method == "tuned_lowess_sure"
+            if repaired:
+                check_trace(self.log_time, self.impedance, 4)
+            result = differentiate(
+                self.impedance, self.log_time, self.log_time_size,
+                0.1 if repaired else self.window_increment,
+                0.35 if repaired else self.minimum_window_length,
+                3.0 if repaired else self.maximum_window_length,
+                35 if repaired else self.minimum_window_size,
+                3 if repaired else self.min_index,
+                self.expected_var,
+                self.pad_factor_pre, self.pad_factor_after, repaired=repaired,
+            )
+        else:
+            raise ValueError(f"Unknown derivative_method: {method!r}.")
 
         self.imp_smooth = result.smooth_impedance
         self.imp_deriv_interp = result.log_derivative
@@ -522,6 +544,73 @@ class StructureFunction(dbase.StructureParameters):
             )
 
         self._update_bz_curve()
+
+    def _smoother_grid(self, predictor: Smoother) -> DerivativeResult:
+        x = cast("Array", self.log_time)
+        n = self.log_time_size
+        if n < 2:
+            raise ValueError("log_time_size must be at least 2 for step smoothing.")
+        grid = np.linspace(x[0], x[-1], n + 1)[:-1]
+        delta = (x[-1] - x[0]) / n
+        before = int(n * self.pad_factor_pre)
+        after = int(n * self.pad_factor_after)
+        level, slope = predictor(grid)
+        native, _ = predictor(x)
+        domain = x[0] + np.arange(-before, n + after) * delta
+        positive = np.pad(np.maximum(slope, 0), (before, after))
+        return DerivativeResult(level, positive, grid, native, domain, delta)
+
+    @property
+    def native_response_axis(self) -> Array | None:
+        return self._response_log_time
+
+    @property
+    def response_log_time(self) -> Array:
+        """Grid of the response, which can differ from the spectral grid."""
+        native: Array | None = getattr(self, "_response_log_time", None)
+        return native if native is not None else cast("Array", self.log_time_pad)
+
+    def z_fit_direct(self, mode: str, penalty: float, weighted: bool) -> None:
+        """Fit native measurements and publish an atomic Foster spectrum."""
+        x, y = cast("Array", self.log_time), cast("Array", self.impedance)
+        fit = ridge_fit(x, y, penalty, weighted) if mode == "ridge" else compact_fit(
+            x, y, self.compact_order
+        )
+        self.step_offset = fit.offset
+        self.step_fit_evaluations = fit.evaluations
+        self.step_fit_converged = fit.converged
+        if mode == "ridge":
+            self.ridge_penalty = penalty
+            self.ridge_observability_weighted = weighted
+        self.log_time_pad = fit.log_tau
+        self.pad_time_size = len(fit.log_tau)
+        self.time_spec = fit.resistance
+        self.sum_time_spec = np.cumsum(fit.resistance)
+        grid = np.linspace(x[0], x[-1], max(self.log_time_size, 2))
+        self._response_log_time = self.log_time_interp = grid
+        level, self.imp_deriv_interp = foster_response(grid, fit.log_tau, fit.resistance)
+        self.imp_smooth = level + fit.offset
+        self.imp_smooth_full = foster_response(x, fit.log_tau, fit.resistance)[0] + fit.offset
+        self._update_bz_curve()
+
+    def predict_step(self, time: Array, *, native: bool = False) -> tuple[Array, Array]:
+        """Evaluate the fitted impedance and dZ/dln(t) at positive query times.
+
+        By default this evaluates the retained Foster response and adds the
+        measurement level if the fitter estimated one. With native=True a
+        local smoother, when present, is evaluated before spectral inversion.
+        """
+        query = np.asarray(time, dtype=float)
+        if query.ndim != 1 or not np.isfinite(query).all() or np.any(query <= 0):
+            raise ValueError("Step query times must be a finite positive vector.")
+        log_query = np.log(query)
+        smoother: Smoother | None = getattr(self, "_step_smoother", None)
+        if native and smoother is not None:
+            return smoother(log_query)
+        if getattr(self, "crop_log_time", None) is None or self.therm_resist_fost is None:
+            raise ValueError("Calculate a Foster spectrum before predicting a step.")
+        level, slope = foster_response(log_query, self.crop_log_time, self.therm_resist_fost)
+        return level + getattr(self, "step_offset", 0.0), slope
 
     def _update_bz_curve(self):
         # type: () -> None
@@ -791,7 +880,7 @@ class StructureFunction(dbase.StructureParameters):
         refined_count = round(sample_count * self.timespec_interpolate_factor)
         int_log_time: Array
         int_time_spec: Array
-        if refined_count > sample_count:
+        if refined_count > sample_count and getattr(self, "_response_log_time", None) is None:
             int_log_time = np.linspace(
                 self.log_time_pad[0], self.log_time_pad[-1], refined_count
             )
@@ -813,7 +902,7 @@ class StructureFunction(dbase.StructureParameters):
         self.crop_time_spec = int_time_spec[where]
         self.crop_log_time = int_log_time[where]
 
-        if self.crop_time_spec.size == 0:
+        if self.crop_time_spec.size == 0 and (self.calc_struc or self.native_response_axis is None):
             raise ValueError("Time constant spectrum is empty after filtering.")
 
         self.therm_resist_fost = self.crop_time_spec

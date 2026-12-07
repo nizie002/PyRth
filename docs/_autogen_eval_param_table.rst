@@ -16,8 +16,23 @@ Standard Evaluation Parameters
 ``filter_parameter`` (default: 0.0)
     float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.
 
-``deconv_mode`` (default: "bayesian")
-    str: Deconvolution method. Options: 'bayesian', 'fourier', 'lasso', 'adaptive'.
+``deconv_mode`` (default: "auto")
+    str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, or compact_foster.
+
+``derivative_method`` (default: "auto")
+    str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.
+
+``smooth_derivative_endpoints`` (default: False)
+    bool: Apply tapered endpoint smoothing with covariance_lowess.
+
+``ridge_penalty`` (default: None)
+    float: Positive passive ridge amplitude. None uses the automatic rule in auto mode and the fixed preset in ridge mode.
+
+``ridge_observability_weighted`` (default: None)
+    bool: Increase ridge penalty for weakly observed columns. None follows the selected preset.
+
+``compact_order`` (default: 7)
+    int: Maximum requested Foster branches for compact_foster, from 1 to 12.
 
 ``bay_steps`` (default: 1000)
     int: Number of steps for Bayesian deconvolution.
@@ -146,7 +161,10 @@ Standard Evaluation Parameters
     bool: Whether to use the extrapolated impedance curve during optimization.
 
 ``opt_method`` (default: "Powell")
-    str: Optimization method to use (passed to scipy.optimize.minimize).
+    str: Impedance fitting method: Powell, COBYLA, or trf (direct step-response fit).
+
+``opt_max_nfev`` (default: 1000)
+    int: Maximum residual evaluations for the direct TRF fit.
 
 ``struc_init_method`` (default: "optimal_fit")
     str: Method to determine the initial structure function approximation for optimization.

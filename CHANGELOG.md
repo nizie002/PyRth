@@ -10,10 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Reuse a completed identification or optimization result for temperature prediction on multiple power profiles.
+- Add dense and observability-weighted passive ridge, covariance-aware LOWESS, integrated monotone splines and compact Foster step fits.
 - Document measured Foster-to-Cauer runtime, accuracy, and precision, with differential structure-function plots.
+- Optional direct RC-line step-response fitting with analytic sensitivities (`opt_method="trf"`). Set `opt_max_nfev` to control its residual-evaluation budget.
 
 ### Changed
 
+- Standard evaluation defaults to adaptive passive ridge on regular and thin log-time traces. Tuned LOWESS/SURE, covariance-aware LOWESS and monotone splines are explicit options.
 - Default to Lanczos Foster-to-Cauer conversion.
 
 ### Fixed

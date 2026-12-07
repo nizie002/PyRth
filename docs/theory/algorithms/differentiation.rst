@@ -44,7 +44,9 @@ Both still require an informed choice of window length.
 
 Optimal regression filtering
 ------------------------------------
-The implementation adopted here replaces ad-hoc windows by an **adaptive
+This section describes the legacy front end and its tuned preset. See
+:ref:`step_estimators` for direct fits and the other front ends. The legacy
+implementation replaces ad-hoc windows by an **adaptive
 LOWESS/SURE filter** that simultaneously smooths the logarithmic step
 response and provides its derivative.
 

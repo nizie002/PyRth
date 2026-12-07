@@ -51,7 +51,6 @@ Here's a minimal example to process thermal transient data:
        "input_mode": "volt",
        "calib": calibration,
        "power_step": 1.0,  # power applied during measurement in Watts
-       "deconv_mode": "bayesian",
        "lower_fit_limit": 1e-4,  # seconds
        "upper_fit_limit": 1e-3,  # seconds
    }

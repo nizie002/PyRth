@@ -80,6 +80,7 @@ def test_optimized_step_prediction_uses_measurement_cutoff():
     cutoff = 0.005
     module = Evaluation().temperature_prediction_module({
         "evaluation_type": "optimization",
+        "deconv_mode": "bayesian",
         "power_data": np.array([[0., 1.], [2., 1.]]),
         "lin_sampling_period": 2e-4,
         "data": np.column_stack((time, impedance)),

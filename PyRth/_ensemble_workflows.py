@@ -96,9 +96,30 @@ def fit_bootstrap_residual(
     module: StructureFunction, measured: RealArray, smoothed: RealArray,
 ) -> float | np.floating:
     """Fit the measured-minus-smoothed residual before sampling replicas."""
-    module.hist, bin_edge = np.histogram(measured - smoothed, bins=30)
-
+    residual = measured - smoothed
+    mode = getattr(module, "selected_deconv_mode", None)
+    front = getattr(module, "selected_derivative_method", None)
+    empirical = mode in ("ridge", "compact_foster") or front in ("covariance_lowess", "monotone_spline")
+    histogram_range = None
+    if empirical:
+        low, high = float(residual.min()), float(residual.max())
+        padding = 30 * np.finfo(float).eps * max(abs(low), abs(high), 1.0)
+        if high - low < padding:
+            histogram_range = low - padding, high + padding
+    module.hist, bin_edge = np.histogram(residual, bins=30, range=histogram_range)
     module.bins = (bin_edge[1:] + bin_edge[:-1]) / 2.0
+    if empirical:
+        # A histogram with nearly all residuals at zero can yield an
+        # arbitrarily large fitted width. Fit the Gaussian to the samples.
+        center = float(residual.mean())
+        width = float((residual - low).std())
+        if width:
+            amplitude = residual.size * (bin_edge[1] - bin_edge[0]) / (np.sqrt(2 * np.pi) * width)
+            module.gauss_curve = utl.generalized_gaussian(module.bins, amplitude, width, center)
+        else:
+            module.gauss_curve = np.asarray(module.hist, dtype=float)
+        module.data_handlers.add("residual")
+        return width
     fit_result = spo.curve_fit(
         utl.generalized_gaussian,
         module.bins,

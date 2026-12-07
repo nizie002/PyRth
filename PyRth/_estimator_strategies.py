@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
 
+from ._step_fit import compact_bounds
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -101,7 +103,7 @@ class EstimatorStrategy(NamedTuple):
 def _standard_response(model: StructureFunction) -> LogResponse:
     if hasattr(model, "_identified_response"):
         return model._identified_response
-    return LogResponse(cast("RealArray", model.log_time_pad), cast("RealArray", model.imp_deriv_interp))
+    return LogResponse(cast("RealArray", getattr(model, "response_log_time", model.log_time_pad)), cast("RealArray", model.imp_deriv_interp))
 
 
 def available_response(model: StructureFunction, project: ProjectResponse) -> LogResponse | None:
@@ -115,19 +117,35 @@ def available_response(model: StructureFunction, project: ProjectResponse) -> Lo
     return None
 
 
+def _comparison_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray]:
+    spectrum_grid = cast("RealArray", model.log_time_pad)
+    spectrum = cast("RealArray", model.time_spec)
+    if getattr(model, "selected_deconv_mode", None) == "compact_foster":
+        # Rebin fitted atoms onto a common axis for comparisons and percentiles.
+        # This leaves each replica's physical network and derivative intact.
+        x = cast("RealArray", model.log_time)
+        low, high = compact_bounds(x)
+        grid = np.linspace(low + x[-1], high + x[-1], max(2, model.log_time_size))
+        bins = np.searchsorted(grid, spectrum_grid).clip(0, len(grid) - 1)
+        spectrum = np.bincount(bins, weights=spectrum, minlength=len(grid))
+        spectrum_grid = grid
+    return spectrum_grid, spectrum
+
+
 def _standard_replica(model: StructureFunction) -> ReplicaResult:
+    response_grid = cast("RealArray", getattr(model, "response_log_time", model.log_time_pad))
+    spectrum_grid, spectrum = _comparison_spectrum(model)
     return ReplicaResult(
         cast("RealArray", model.log_time_interp), cast("RealArray", model.imp_smooth),
-        cast("RealArray", model.log_time_pad), cast("RealArray", model.imp_deriv_interp),
-        cast("RealArray", model.time_spec), model.int_cau_res, model.int_cau_cap,
+        response_grid, cast("RealArray", model.imp_deriv_interp),
+        spectrum, model.int_cau_res, model.int_cau_cap,
+        None if spectrum_grid is response_grid else spectrum_grid,
     )
 
 
 def _standard_comparison(model: StructureFunction) -> SpectrumAndStructure:
-    return SpectrumAndStructure(
-        cast("RealArray", model.log_time_pad), cast("RealArray", model.time_spec),
-        model.int_cau_res, model.int_cau_cap,
-    )
+    grid, spectrum = _comparison_spectrum(model)
+    return SpectrumAndStructure(grid, spectrum, model.int_cau_res, model.int_cau_cap)
 
 
 def _fitted_response(model: StructureFunction) -> LogResponse:
@@ -209,9 +227,10 @@ def optimization_estimator(
 
 def validate_optimization_input(source: OptimizationSource) -> None:
     """Check that the identification supplies the vectors used by refinement."""
+    native: RealArray | None = getattr(source, "native_response_axis", None)
     for fields, minimum in (
         ((source.time, source.log_time, source.impedance), 2),
-        ((source.log_time_pad, source.time_spec), 2),
+        ((source.log_time_pad, source.time_spec), 1 if native is not None else 2),
         ((source.int_cau_res, source.int_cau_cap), 1),
     ):
         length = None
@@ -236,6 +255,14 @@ def validate_optimization_input(source: OptimizationSource) -> None:
     # Accept float roundoff while rejecting grids that request a different
     # spacing (or a much larger kernel) through a corrupted first interval.
     grid = cast("RealArray", source.log_time_pad)
+    if native is not None:
+        if (
+            not isinstance(native, np.ndarray) or native.ndim != 1 or native.size < 2
+            or not np.isfinite(native).all() or np.any(np.diff(native) <= 0)
+            or np.any(np.diff(grid) < 0)
+        ):
+            raise ValueError("Optimization requires ordered atomic poles and a finite increasing response grid.")
+        return
     coordinate_dtype = np.result_type(grid.dtype, np.float64)
     coordinates = grid.astype(coordinate_dtype, copy=False)
     with np.errstate(over="ignore", invalid="ignore"):

@@ -157,13 +157,13 @@ class CSVExporter(BaseExporter):
             self.save_csv(
                 module.save_derivative,
                 self.construct_filename(module, "derivative", prefix="110"),
-                np.exp(module.log_time_pad),
+                np.exp(module.response_log_time),
                 module.imp_deriv_interp,
             ),
             self.save_csv(
                 module.save_bz,
                 self.construct_filename(module, "bz_log_derivative", prefix="120"),
-                np.exp(module.log_time_pad),
+                np.exp(module.response_log_time),
                 module.bz_curve,
             ),
         ]
@@ -185,13 +185,13 @@ class CSVExporter(BaseExporter):
             self.save_csv(
                 module.save_back_impedance,
                 self.construct_filename(module, "back_impedance", prefix="200"),
-                np.exp(module.log_time_pad),
+                np.exp(module.response_log_time),
                 module.back_imp,
             ),
             self.save_csv(
                 module.save_back_derivative,
                 self.construct_filename(module, "back_derivative", prefix="201"),
-                np.exp(module.log_time_pad),
+                np.exp(module.response_log_time),
                 module.back_imp_deriv,
             ),
             self.save_csv(

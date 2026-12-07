@@ -29,6 +29,53 @@ PyRth offers several evaluation methods to process thermal transient data. The m
 - :py:meth:`~PyRth.transient_scripts.Evaluation.temperature_prediction_module`
   Predicts temperature changes from measured power data using computed impulse responses and convolution.
 
+Choosing a step estimator
+-------------------------
+
+``Evaluation.standard_module`` defaults to ``deconv_mode="auto"``. It fits
+dense passive ridge on both regular and thin log-time grids, choosing
+penalty 0.002 or 0.006 from the observed noise proxy. Set
+``ridge_penalty`` to override the automatic penalty.
+Inspect ``selected_deconv_mode``, ``selected_derivative_method`` and
+``step_selection`` for the selected route and its input diagnostics.
+Select an individual route by adding one of these settings to the usual
+parameters.
+
+- ``deconv_mode="ridge"`` fits a dense passive spectrum with a fixed
+  penalty. The unweighted preset is 0.002.
+  ``ridge_observability_weighted=True`` applies the observability weights.
+- ``derivative_method="tuned_lowess_sure"`` selects repaired LOWESS/SURE
+  with Bayesian inversion. Supply the noise standard deviation in
+  impedance units as ``expected_var``.
+- ``derivative_method="covariance_lowess"`` selects covariance-aware
+  smoothing with Bayesian inversion. ``smooth_derivative_endpoints=True``
+  applies the tapered endpoint treatment.
+- ``derivative_method="monotone_spline"`` selects an integrated monotone
+  spline with Bayesian inversion.
+- ``deconv_mode="compact_foster"`` fits an atomic model with at most
+  ``compact_order`` branches. The default order is seven.
+- ``deconv_mode="bayesian", derivative_method="legacy"`` reproduces the
+  original LOWESS and Bayesian pipeline with its existing settings.
+
+To fit only the step and spectrum, set ``calc_struc=False``. The returned
+model's ``predict_step(times)`` evaluates the fitted step and
+:math:`dZ/d\ln t` at positive times in seconds. Use ``native=True`` to
+evaluate a fitted covariance or spline front end before inversion. Set
+``save_back_impedance=True`` to generate the physical backward projection.
+``response_log_time`` pairs with derivative and backward response arrays.
+``log_time_pad`` pairs with the spectrum. For a fitted measurement level,
+``step_offset`` is reported separately from the passive network.
+
+Bootstrap starts from measured data or a theoretical reference and refits the
+replicas. The automatic ridge penalty stays fixed across those replicas.
+Measured bootstrap with ridge, compact Foster, covariance-aware LOWESS
+or monotone spline uses the standard deviation of the fitted residuals
+to draw independent Gaussian noise.
+The resulting intervals describe that noise model.
+Compact fits put replica pole masses on a common axis for spectral
+percentiles and keep each replica's native Foster network for prediction.
+See :ref:`step_estimators` for the equations and selector.
+
 To apply several power profiles to the same fitted model, pass the completed
 model to each prediction call.
 

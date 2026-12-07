@@ -11,6 +11,7 @@ This section provides detailed explanations of the mathematical theory and algor
    
    
    theory/algorithms/differentiation
+   theory/algorithms/step_estimators
    theory/algorithms/fourier_deconvolution
    theory/algorithms/bayesian_deconvolution
    theory/algorithms/lasso_deconvolution
