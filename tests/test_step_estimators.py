@@ -36,22 +36,40 @@ def test_direct_methods_return_a_physical_spectrum(method, weighted):
     assert ladder_error(fit.therm_resist_fost, np.exp(fit.crop_log_time), fit.cau_res, fit.cau_cap) < 1e-10
 
 
-def test_ridge_measurement_level_stays_out_of_physical_ladder():
+def test_supplied_impedance_keeps_the_rise_before_the_first_sample():
+    time = np.geomspace(.04, 4., 160)
+    resistance = np.array([.55, 1.4])
+    impedance = -np.expm1(-time[:, None] / [.0005, .2]) @ resistance
+    model = Evaluation().standard_module({"data": np.column_stack((time, impedance))})
+
+    level, _ = model.predict_step(np.r_[1e-12, time[[0, -1]]])
+    np.testing.assert_array_equal(model.time, time)
+    np.testing.assert_array_equal(model.impedance, impedance)
+    assert level[0] == pytest.approx(0., abs=1e-8)
+    assert level[1] == pytest.approx(impedance[0], abs=.02 * sum(resistance))
+    assert level[2] == pytest.approx(impedance[-1], abs=.02)
+    assert sum(model.cau_res) == pytest.approx(sum(resistance), abs=.02)
+
+
+def test_temperature_ridge_measurement_level_stays_out_of_physical_ladder():
     t, y = trace()
     fits = [Evaluation().standard_module({
-        "data": np.column_stack((t, y + offset)), "deconv_mode": "ridge",
+        "data": np.column_stack((np.r_[0., t], np.r_[25., 25. + y + offset])),
+        "input_mode": "temp", "deconv_mode": "ridge", "extrapolate": False,
+        "data_cut_lower": 1, "temp_0_avg_range": (0, 1),
+        "power_step": 1., "is_heating": True,
     }) for offset in (0., .75)]
     np.testing.assert_allclose(fits[0].time_spec, fits[1].time_spec, atol=1e-10)
     assert fits[1].step_offset - fits[0].step_offset == pytest.approx(.75)
 
 
-def test_constant_trace_can_be_predicted_without_a_passive_branch():
+def test_zero_trace_can_be_predicted_without_a_passive_branch():
     t, _ = trace()
-    model = Evaluation().standard_module({"data": np.column_stack((t, 2 + np.zeros_like(t))),
+    model = Evaluation().standard_module({"data": np.column_stack((t, np.zeros_like(t))),
                                           "calc_struc": False})
     level, slope = model.predict_step(t[[0, -1]])
     assert len(model.therm_resist_fost) == 0
-    np.testing.assert_array_equal(level, [2, 2])
+    np.testing.assert_array_equal(level, [0, 0])
     np.testing.assert_array_equal(slope, [0, 0])
 
 
@@ -109,16 +127,20 @@ def test_explicit_front_end_uses_bayesian_inversion(method):
     assert np.isfinite(model.cau_res).all()
 
 
-def test_long_trace_ridge_qr_matches_dense_objective():
+@pytest.mark.parametrize("fit_offset,weighted", [(True, False), (False, False), (False, True)])
+def test_long_trace_ridge_qr_matches_dense_objective(fit_offset, weighted):
     t, y = trace(16000)
     x = np.log(t)
-    fit = ridge_fit(x, y, .002, False)
+    fit = ridge_fit(x, y, .002, weighted, fit_offset=fit_offset)
     steps = -np.expm1(-t[:, None] / np.exp(fit.log_tau))
     from scipy.optimize import nnls
-    center = steps.mean(axis=0)
     norm = np.sqrt(len(t))
-    expected, _ = nnls(np.vstack(((steps - center) / norm, .002 * np.eye(len(center)))),
-                       np.r_[(y - y.mean()) / norm, np.zeros(len(center))])
+    variation = steps.std(axis=0)
+    penalty = .002 * (1 + 4 * np.maximum(.3 / np.maximum(variation, .03) - 1, 0)) if weighted else .002
+    design = steps - steps.mean(axis=0) if fit_offset else steps
+    target = y - y.mean() if fit_offset else y
+    expected, _ = nnls(np.vstack((design / norm, penalty * np.eye(steps.shape[1]))),
+                       np.r_[target / norm, np.zeros(steps.shape[1])])
     np.testing.assert_allclose(fit.resistance, expected, atol=2e-8)
 
 

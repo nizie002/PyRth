@@ -41,23 +41,15 @@ column :math:`j` to a candidate time constant. Entry
 :math:`A_{ij}=1-e^{-t_i/\tau_j}` is one of the numbers such as 0.632 in
 the worked example. Multiplying each column by its resistance and summing
 across a row predicts one sample. :math:`AR` means all those predictions
-together. PyRth also fits a constant measurement offset :math:`b`.
+together.
 
-**Where does the offset go?** Let :math:`y_i` be a measured sample. For
-a trial set of resistances, compute the gaps :math:`y_i-(AR)_i`. If every
-prediction is low by 0.1 K/W, adding 0.1 K/W closes all the gaps. When the
-gaps differ, the offset that minimizes their squared errors is their mean.
-To see why, differentiate the sum with respect to the one unknown :math:`b`:
-
-.. math::
-
-   \frac{d}{db}\sum_i\big[(AR)_i+b-y_i\big]^2
-      =2\sum_i\big[(AR)_i+b-y_i\big]=0
-   \quad\Longrightarrow\quad b=\bar y-\overline{AR}.
-
-A bar denotes the average over the samples. Substituting this value leaves
-only the differences about the means. Below, :math:`P` is the operation
-"subtract the mean" and :math:`n` is the number of samples.
+**The origin of supplied impedance.** With ``input_mode="impedance"``,
+the supplied times are elapsed times from the step and the supplied levels
+are already thermal impedance. Every branch starts at zero when :math:`t=0`.
+If the first sample is at a later time, its value includes the rise before
+that time. Ridge fits those original timestamps and values, including the
+first sample. The zero follows from the model equation and introduces no
+extra observation or early continuation.
 
 **Why add a penalty?** Suppose two candidate branches rise at practically
 the same time. The data mostly constrain their *sum*. In the limiting case
@@ -71,10 +63,12 @@ The solver chooses nonnegative resistances to minimize
 
 .. math::
 
-   \underbrace{\frac{\|P(AR-y)\|_2^2}{n}}_{\text{mean squared prediction error}}
+   \underbrace{\frac{\|AR-y\|_2^2}{n}}_{\text{mean squared prediction error}}
    +\underbrace{\sum_j\lambda_j^2 R_j^2}_{\text{ridge penalty}}.
 
-Here :math:`\|v\|_2^2` means to square each entry of the vector :math:`v` and add the squares.
+Here :math:`y` is the vector of supplied impedance values and :math:`n`
+is the number of samples. :math:`\|v\|_2^2` means to square each entry
+of the vector :math:`v` and add the squares.
 Increasing :math:`\lambda_j` makes a large resistance on that branch more
 costly. The default chooses the penalty from the observed trace as described
 under :ref:`ridge_penalty_selection`. For explicit ``deconv_mode="ridge"``
@@ -83,7 +77,7 @@ the same fit uses a fixed penalty. The grid spans :math:`x_1-1` to
 
 Use ``ridge_penalty`` to set the base :math:`\lambda`. The unweighted
 preset uses 0.002. Set ``ridge_observability_weighted=True`` to use the
-weighted preset, whose base is 0.006. With
+weighted preset, whose base is 0.006. Let :math:`P` subtract the sample mean. With
 :math:`s_j=\|P A_{:j}\|_2/\sqrt{n}` the weight is
 
 .. math::
@@ -91,20 +85,44 @@ weighted preset, whose base is 0.006. With
    \lambda_j = \lambda\left[
    1+4\max\left(\frac{0.3}{\max(s_j,0.03)}-1,0\right)\right].
 
-A very fast branch can have almost the same value at every measured time,
-so centering greatly reduces its column norm. A very slow branch can also
-have a small column norm because little of its rise is observed. The
-weight discourages assigning substantial mass to such columns. A measurement
-offset and the already-saturated resistance of a sufficiently fast mode
-can be indistinguishable in a single observed window. PyRth stores the
-fitted level in ``step_offset`` and uses only the passive masses in the
-Foster ladder, Cauer conversion, and thermal impulse response. Downstream
-RC-line refinement of a ridge fit also subtracts this level from its
-observations before fitting the physical model.
+A very fast branch can have almost the same value at every measured time.
+A very slow branch can also vary little because little of its rise is
+observed. The optional weight penalizes both cases using column variation.
+The unweighted default still uses the supplied impedance levels when fitting
+their amplitudes.
 
-For long traces PyRth reduces blocks of the centered augmented least-squares
-matrix to a QR factor. Orthogonal transformations preserve the residual norm
-and the nonnegative optimization still acts on the same resistance coefficients.
+**When ridge fits a constant.** For impedance constructed from temperature,
+voltage, or T3Ster inputs, ridge retains the profiled measurement level
+:math:`b`. For fixed resistances, the minimizing constant is the mean
+residual:
+
+.. math::
+
+   \frac{d}{db}\sum_i\big[(AR)_i+b-y_i\big]^2
+      =2\sum_i\big[(AR)_i+b-y_i\big]=0
+   \quad\Longrightarrow\quad b=\bar y-\overline{AR}.
+
+A bar denotes the sample mean. Substituting this value replaces :math:`AR-y` in the objective by
+:math:`P(AR-y)`. A constant and an already-saturated fast branch can give
+nearly identical levels across the observed window. PyRth stores the fitted
+constant in ``step_offset`` for prediction. The physical spectrum, Cauer
+ladder, and thermal impulse response use the passive masses. Downstream
+RC-line refinement subtracts the fitted constant from the observations used
+for that physical fit.
+
+**Total thermal resistance.** The fitted physical total is
+:math:`R_\infty=\sum_j R_j`. At the final time :math:`t_n`, the model's
+remaining rise is :math:`\sum_j R_j e^{-t_n/\tau_j}`. A good fit through
+:math:`t_n` can still allow different slow tails and different totals. If
+the true record extends to five times the slowest time constant, at most
+:math:`e^{-5}\simeq 0.674\%` of its true resistance remains in the rise.
+This bound describes the true step and does not guarantee fit accuracy.
+After an early cut, the fitted fast resistance can be accurate even when
+its exact time constant is unresolved.
+
+For long traces PyRth reduces blocks of the least-squares matrix to a QR
+factor. Orthogonal transformations preserve the residual norm, and the
+nonnegative optimization still acts on the same resistance coefficients.
 
 Compact Foster fitting
 ----------------------
@@ -324,14 +342,12 @@ give differences against each fixed penalty. To reproduce the comparison from
 the repository root, run ``python -m benchmarks.standard_step.ridge_default
 --out ridge-results``.
 
-On these inputs the mean structure-function error :math:`m_S` was
-3.036 K/W with the automatic penalty, 3.147 with fixed 0.002, and 3.133
-with fixed 0.006. This score accumulates the absolute difference in log
-capacity along the resistance axis. A smaller value means closer agreement
-with the known reference on the scored interval. The automatic rule gave
-the lowest pooled mean. On the regular grid at 0.50% noise, fixed 0.002
-had the lower mean. The :ref:`measured benchmark <public_standard_step_benchmark>`
-answers a different question by withholding readings of the step.
+For the zero-at-origin fit, the mean structure-function error :math:`m_S`
+was 2.758 K/W with the automatic penalty, 2.665 with fixed 0.002, and
+2.848 with fixed 0.006. This score accumulates the absolute difference in
+log capacitance along the resistance axis. The lighter fixed penalty had
+the lowest pooled mean on this panel. The :ref:`measured benchmark
+<public_standard_step_benchmark>` tests step prediction in withheld bands.
 
 Explicit LOWESS/SURE
 --------------------

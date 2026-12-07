@@ -9,8 +9,9 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.ridg
 ```
 
 The seeded check uses 64 reference networks, two sampling densities and four
-noise levels. It compares Foster spectra and Cauer structure functions on
-512 paired inputs. A separate low-noise control uses tuned LOWESS/SURE and
+noise levels. It compares zero-at-origin ridge fits to supplied impedance
+on 512 paired inputs, scoring Foster spectra and Cauer structure functions.
+A separate low-noise control uses tuned LOWESS/SURE and
 Bayesian inversion with the injected noise level supplied to the estimator.
 The command writes per-fit rows, timings, summaries and source fingerprints.
 Use the [estimator guide](../../../../docs/theory/algorithms/step_estimators.rst)

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Standard evaluation defaults to adaptive passive ridge on regular and thin log-time traces. Tuned LOWESS/SURE, covariance-aware LOWESS and monotone splines are explicit options.
+- Ridge fits supplied thermal impedance at its original timestamps with zero model impedance at the step origin. This preserves the observed level after an early cut.
 - Default to Lanczos Foster-to-Cauer conversion.
 
 ### Fixed

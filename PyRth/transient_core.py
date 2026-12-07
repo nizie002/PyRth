@@ -573,9 +573,10 @@ class StructureFunction(dbase.StructureParameters):
     def z_fit_direct(self, mode: str, penalty: float, weighted: bool) -> None:
         """Fit native measurements and publish an atomic Foster spectrum."""
         x, y = cast("Array", self.log_time), cast("Array", self.impedance)
-        fit = ridge_fit(x, y, penalty, weighted) if mode == "ridge" else compact_fit(
-            x, y, self.compact_order
-        )
+        if mode == "ridge":
+            fit = ridge_fit(x, y, penalty, weighted, fit_offset=self.input_mode != "impedance")
+        else:
+            fit = compact_fit(x, y, self.compact_order)
         self.step_offset = fit.offset
         self.step_fit_evaluations = fit.evaluations
         self.step_fit_converged = fit.converged

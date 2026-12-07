@@ -67,7 +67,9 @@ model's ``predict_step(times)`` evaluates the fitted step and
 evaluate a fitted covariance or spline front end before inversion. Set
 ``save_back_impedance=True`` to generate the physical backward projection.
 ``response_log_time`` pairs with derivative and backward response arrays.
-``log_time_pad`` pairs with the spectrum. For a fitted measurement level,
+``log_time_pad`` pairs with the spectrum. For supplied impedance, ridge fixes
+the model at zero at the original step origin. Keep a cut trace's original
+times and values. With a fitted measurement level on converted inputs,
 ``step_offset`` is reported separately from the passive network.
 
 Bootstrap starts from measured data or a theoretical reference and refits the

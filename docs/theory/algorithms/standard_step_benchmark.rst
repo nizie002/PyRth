@@ -44,8 +44,8 @@ and both Cauer structure functions come from the full fit.
      - 12
      - 24
      - 72
-     - 0.01138
-     - 0.683%
+     - 0.01166
+     - 0.701%
 
 Each device contributes two interface conditions and each trace contributes
 three bands. The table gives equal weight to devices within a source. The

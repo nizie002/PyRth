@@ -53,47 +53,51 @@ def check_trace(x: Array, y: Array, minimum: int, *, allow_repeated: bool = Fals
         raise ValueError(message)
 
 
-def ridge_fit(x: Array, y: Array, penalty: float, weighted: bool) -> FosterFit:
-    """Fit a nonnegative spectrum and profile a constant measurement level."""
+def ridge_fit(
+    x: Array, y: Array, penalty: float, weighted: bool, *, fit_offset: bool = True,
+) -> FosterFit:
+    """Fit a nonnegative spectrum with an optional constant measurement level."""
     check_trace(x, y, 3, allow_repeated=True)
     if not np.isfinite(penalty) or penalty <= 0:
         raise ValueError("ridge_penalty must be finite and positive.")
     low, high = x[0] - 1.0, x[-1] + 1.0
     count = int(np.clip(np.ceil((high - low) / .12) + 1, 20, 320))
     log_tau = np.linspace(low, high, count)
-    y_mean = y.mean()
+    y_mean = y.mean() if fit_offset else 0.0
     normalizer = np.sqrt(len(x))
     block = max(1, 250_000 // count)
 
     if len(x) * count <= 2_000_000:
         step, _ = step_kernels(x, log_tau)
         column_mean = step.mean(axis=0)
-        design = (step - column_mean) / normalizer
-        observable = np.linalg.norm(design, axis=0)
-        regularizer = ridge_regularizer(penalty, weighted, observable)
-        design = np.vstack((design, np.diag(regularizer)))
-        target = np.r_[(y - y_mean) / normalizer, np.zeros(count)]
+        design = (step - (column_mean if fit_offset else 0.0)) / normalizer
+        target = (y - y_mean) / normalizer
     else:
-        # Keep identical centered least squares on long traces without an
-        # N-by-P resident matrix. The QR factor preserves the residual norm
-        # including its ridge rows, without squaring the condition number.
         column_sum = np.zeros(count)
-        for start in range(0, len(x), block):
-            values, _ = step_kernels(x[start:start + block], log_tau)
-            column_sum += values.sum(axis=0)
+        if fit_offset or weighted:
+            for start in range(0, len(x), block):
+                values, _ = step_kernels(x[start:start + block], log_tau)
+                column_sum += values.sum(axis=0)
         column_mean = column_sum / len(x)
+        center = column_mean if fit_offset else 0.0
+        # Preserve the data residual norm without keeping the full design in memory.
         factor = np.empty((0, count + 1))
         for start in range(0, len(x), block):
             end = start + block
             values, _ = step_kernels(x[start:end], log_tau)
-            rows = np.column_stack(((values - column_mean) / normalizer, (y[start:end] - y_mean) / normalizer))
+            rows = np.column_stack(((values - center) / normalizer, (y[start:end] - y_mean) / normalizer))
             factor = np.linalg.qr(np.vstack((factor, rows)), mode="r")
-        observable = np.linalg.norm(factor[:, :-1], axis=0)
-        regularizer = ridge_regularizer(penalty, weighted, observable)
-        design = np.vstack((factor[:, :-1], np.diag(regularizer)))
-        target = np.r_[factor[:, -1], np.zeros(count)]
+        design, target = factor[:, :-1], factor[:, -1]
+
+    observable = np.linalg.norm(design, axis=0)
+    if weighted and not fit_offset:
+        # Retain the original weighting by variation, even when fitting absolute levels.
+        observable = np.sqrt(np.maximum(observable**2 - column_mean**2, 0.0))
+    regularizer = ridge_regularizer(penalty, weighted, observable)
+    design = np.vstack((design, np.diag(regularizer)))
+    target = np.r_[target, np.zeros(count)]
     resistance, _ = nnls(design, target, maxiter=10 * count)
-    offset = float(y_mean - column_mean @ resistance)
+    offset = float(y_mean - column_mean @ resistance) if fit_offset else 0.0
     return FosterFit(log_tau, resistance, offset)
 
 
