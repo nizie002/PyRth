@@ -20,6 +20,22 @@ segment. A peak therefore means the equivalent model adds considerable
 capacity over a small resistance interval. Assigning it to a particular
 material requires other evidence.
 
+**Which rung is plotted?** For :math:`N` fitted rungs the stored
+cumulative arrays begin after the first rung. Differencing successive
+stored points therefore gives :math:`N-1` slopes. The example's single
+differential point is plotted at the left endpoint, 1.6 K/W. A one-rung
+ladder gives an empty differential curve. When two consecutive cumulative
+resistances are numerically equal, PyRth stores zero in that slope entry
+to avoid division by zero. Its value then carries no slope information.
+
+The *local resistance* and *local gradient* plots use cumulative
+**capacitance** on the horizontal axis. At each rung the local resistance
+is its individual :math:`R_i` and the local gradient is :math:`R_i/C_i`.
+At the second rung above, both points have horizontal coordinate 7 J/K.
+Their vertical values are 0.4 K/W and :math:`0.4/6.25=0.064`
+(K/W)/(J/K), respectively. The gradient here is the reciprocal of the
+differential slope 15.625 for that same segment.
+
 In a distributed model the rungs become arbitrarily short. Running sums
 become integrals and the ratio of successive increments becomes a
 derivative. The derivation below connects those operations to the resistance

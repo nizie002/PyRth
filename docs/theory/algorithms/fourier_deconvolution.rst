@@ -93,10 +93,9 @@ time constants. The inverse Fourier transform gives the estimated resistance
 density on the log-time-constant axis. PyRth multiplies this density by
 the grid spacing :math:`\Delta z` to obtain the per-bin resistances in
 K/W stored in ``time_spec``. This filtered estimate can contain negative
-bins. When building the :ref:`passive Foster network <nid_foster_network>`,
-PyRth retains bin resistances of at least :math:`10^{-10}` K/W after any
-configured interpolation. A spectrum plot and the resulting passive
-reconstruction can therefore differ.
+bins. The :ref:`Foster synthesis step <foster_spectrum_refinement>`
+can interpolate those bins before applying the branch cutoff. The
+backward diagnostic uses the original signed bins.
 
 **Padding**
 

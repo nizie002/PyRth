@@ -77,10 +77,10 @@ The normalization by power assumes a known, abrupt change in heat delivered
 at the source, with the device initially at equilibrium under the starting
 power. The cooling and heating responses have the same normalized shape if
 the operating range is approximately linear and the thermal boundary
-conditions stay fixed during the test. For a cooling test, the relevant
-power change is the power removed, including any remaining sensing current
-when determining the change. Times are positive seconds elapsed since the
-switch.
+conditions stay fixed during the test. For a cooling test, use the
+difference between the heating power and the power that remains after
+the switch. The sensing current can contribute to the remaining power.
+Times are positive seconds elapsed since the switch.
 
 For ``input_mode="temp"`` and ``"volt"``, ``data`` contains time and a
 reading. Voltage input first converts the reading to temperature. Given
@@ -91,8 +91,16 @@ for a linear calibration. A reading of 0.94 V gives 50 degrees C. The
 calibration should cover the measurement range and use the same electrical
 sensing conditions. Legacy ``"t3ster"`` input converts digitizer counts to
 volts using the instrument scaling, then inverts the companion calibration's
-:math:`V(T)` fit and reads the power step from the power file. Quadratic
-inversion assumes a decreasing calibration over the interpolated range.
+:math:`V(T)` fit and reads the power step from the power file. With
+digitizer count :math:`d`, volts per count :math:`V_\mathrm{LSB}` and
+the reference voltage :math:`V_\mathrm{ref}`, the conversion is
+:math:`V=V_\mathrm{ref}+(d-4095/2)V_\mathrm{LSB}`. For a linear
+calibration :math:`V=a+bT`, the result is :math:`T=(V-a)/b`.
+For a quadratic, PyRth tabulates :math:`V(T)` and looks up the
+temperature by interpolation in voltage. This assumes a decreasing
+calibration over the lookup range. The legacy reader takes the first
+``Power`` or ``POWERSTEP`` entry in the supplied power file. Use the
+power file that corresponds to the measured channel.
 
 Let :math:`T_\mathrm{ref}` be the temperature just before the switch.
 PyRth forms the effective heat step magnitude
@@ -108,13 +116,20 @@ per component in a series measurement. PyRth divides
 :math:`T_\mathrm{ref}-T(t)` by :math:`P_\mathrm{heat}` for cooling, and
 :math:`T(t)-T_\mathrm{ref}` for ``is_heating=True``. A device cooling
 from 50 to 46 degrees C after removal of 2 W gives 2 K/W at that sample.
+Entering 4 W for that same trace instead gives 1 K/W. A power error
+scales the entire impedance curve and therefore the inferred thermal
+resistance. An error in the starting temperature shifts the curve: if
+the cooling reference were 0.2 K too high for the 2 W step, every level
+would be 0.1 K/W too high.
 
 When switching artifacts hide the early part of a temperature trace,
 ``extrapolate=True`` fits :math:`T(t)=T_\mathrm{ref}+b\sqrt{t}` over the
 interval selected by ``lower_fit_limit`` and ``upper_fit_limit``. The
-intercept estimates the starting temperature and the fitted curve supplies
-the earlier samples. The chosen window must follow the electrical switching
-artifact and still exhibit the early
+intercept estimates the starting temperature. PyRth replaces the readings
+before the first sample in the fit interval with a log-spaced extrapolation
+of that line, starting four decades before the first raw time. It keeps
+the raw readings from the start of the fit interval onward. The chosen
+window must follow the electrical switching artifact and still exhibit the early
 :ref:`square-root behavior of the RC line <theoretical_rc_line>`. For
 temperature or voltage arrays with extrapolation disabled,
 ``temp_0_avg_range`` selects the raw samples to average for
@@ -125,6 +140,37 @@ With ``input_mode="impedance"``, the two columns already hold the original
 elapsed times and the calibrated K/W values. If early samples were removed,
 keep both columns as measured so the model's time zero still refers to the
 original power step.
+
+.. _nid_early_normalization:
+
+Matching an early impedance between evaluations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+``normalize_impedance_to_previous=True`` lets standard evaluations on
+the same ``Evaluation`` share an early impedance reference. The first
+enabled standard run stores the reference from its ingested impedance
+curve. Later enabled runs calculate the same statistic on their current
+curve before fitting and multiply each level by the ratio
+
+.. math::
+
+   Z_\mathrm{scaled}(t)=Z_\mathrm{current}(t)
+                         \frac{Z_\mathrm{ref}}{Z_\mathrm{early,current}}.
+
+If the stored value is 0.50 K/W and the current value is 0.40 K/W,
+this multiplies every level by 1.25. For the default
+``early_zth_time=0.0001``, PyRth interpolates at 100 microseconds
+on the log-time axis. A pair of times gives the arithmetic mean of the
+samples inside that inclusive interval. Choose a positive time within
+each recorded span or an interval containing samples, and use the same
+reference definition across runs. A zero current reference cannot serve
+as a scale.
+
+Standard bootstrap evaluations use the same reference on their replicas
+when normalization is enabled. In a measured bootstrap, the base
+standard run can establish the reference. In a theoretical bootstrap
+with no stored reference, the first standard replica establishes it.
+Use this scaling when the traces should agree at the reference time.
+It can also scale away real differences in early thermal response.
 
 .. _nid_logarithmic_time:
 

@@ -29,8 +29,26 @@ gives the unconstrained height. Enforcing the lower bound gives
 For instance, if :math:`n\alpha=0.10`, a column with a score
 :math:`\sum_i a_i y_i=0.08` receives zero height. A score of 0.30 gives
 a height of 0.20 in these normalized units. A larger penalty can therefore
-remove weak time scales completely. The full problem fits all columns
-together and converts the surviving heights back to K/W.
+remove weak time scales completely.
+
+**How do several branches share the signal?** Hold all coefficients except
+one fixed. Subtract the other branches' current predictions from the
+measured step to get the residual :math:`e^{(-j)}` still available to
+branch :math:`j`. Let :math:`a_j` be its column as supplied to the
+solver and :math:`c_j` its coefficient. The same differentiation now
+gives
+
+.. math::
+
+   c_j \leftarrow
+     \frac{\max(0,a_j^\top e^{(-j)}-n\alpha)}{a_j^\top a_j}.
+
+For a unit-length column the denominator is one, as in the example.
+The denominator also covers columns rescaled by the adaptive penalty
+below. After updating this branch, recompute the available signal for
+the next one. Repeated passes of this *coordinate descent* let two
+similar branches compete for the same rise. The fitted coefficients
+are converted back to K/W.
 
 .. _mathematical-formulation:
 

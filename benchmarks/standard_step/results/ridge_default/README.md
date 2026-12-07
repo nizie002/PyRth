@@ -15,7 +15,8 @@ A separate low-noise control uses tuned LOWESS/SURE and
 Bayesian inversion with the injected noise level supplied to the estimator.
 The command writes per-fit rows, timings, summaries and source fingerprints.
 Use the [estimator guide](../../../../docs/theory/algorithms/step_estimators.rst)
-for the penalty rule, metric definitions and limitations.
+for the penalty rule and the [benchmark guide](../../../../docs/theory/algorithms/synthetic_step_benchmark.rst)
+for the reference networks, scores and paired intervals.
 
 [Grid and noise summary](summary.csv) · [Paired effects](paired-effects.csv) ·
 [Low-noise control](low-noise-summary.csv) · [Run metadata](run.json)

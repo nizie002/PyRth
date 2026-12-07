@@ -7,8 +7,8 @@ Estimating the slope of a measured thermal step
 
 .. _why_differentiation_is_hard:
 
-**Why differentiation is hard**
-------------------------------------
+Why differentiation is hard
+---------------------------
 A derivative tells us how steeply the step is rising at a particular
 time. Suppose two samples only 0.01 s apart differ by 0.005 K/W.
 Their difference divided by the elapsed time gives a slope of
@@ -68,11 +68,16 @@ estimate (SURE)**. The local fit gives both the level and the slope.
 
 2. **Local regression**  
    Choose a candidate window with nominal half-width :math:`L` around
-   the target on the log-time axis. PyRth can extend the sample frame
-   to include enough readings or shift it at an endpoint. Its local
-   fit is a straight line. Let :math:`\Delta z` be a sample's distance
-   from the selected center reading and :math:`B` the largest such
-   distance in the actual frame. The **tricube weight** is
+   the query :math:`z_*` on the log-time axis. Its frame begins at the
+   first reading at or after :math:`z_*-L` and includes the first
+   reading at or after :math:`z_*+L` when available. It can extend to
+   meet the minimum sample count or shift at either end of the record.
+   The center reading is the first at or after the query, subject to a
+   minimum index (3, the fourth reading, in the tuned preset). The tuned
+   preset keeps that reading inside the adjusted frame. The line is still
+   evaluated at :math:`z_*`. Let :math:`\Delta z` be the distance from
+   a sample to the center reading and :math:`B` the largest such distance
+   in the actual frame. The **tricube weight** is
 
    .. math::
 
@@ -84,9 +89,16 @@ estimate (SURE)**. The local fit gives both the level and the slope.
 
    A reading at the center receives weight one before the sample-spacing
    factor. The tricube weight falls to zero at the farthest edge. An
-   additional spacing factor gives more weight to widely separated readings.
+   additional factor multiplies it by the log-time gap to the next reading.
+   The last reading uses its preceding gap. Suppose the log times are
+   :math:`(0,0.2,0.5,0.9,1.3,1.9,2.4)`, the query is 0.65, and the
+   candidate half-width is 0.35. The initial frame runs from 0.5
+   through 1.3. If five readings are required it extends from 0.2
+   through 1.9. The center is 0.9 and :math:`B=1`. The reading at
+   0.5 then receives :math:`0.4(1-0.4^3)^3\approx0.328`, including
+   its gap of 0.4. The regression still predicts the level at 0.65.
 
-3. **Derivative**  
+3. **Derivative**
    The slope of the fitted line at :math:`z_i` furnishes
    :math:`h(z_i)=\mathrm{d}a/\mathrm{d}z`.
 
@@ -235,15 +247,12 @@ SURE-inspired bandwidth score. The unbiased-risk derivation above applies
 to a fixed candidate at the observed location with signed leverage.
 See :ref:`step_estimators` for the presets and noise settings.
 
-* Define a reasonable interval :math:`L\in[L_{-},L_{+}]`.
-* Pick an initial :math:`L_0` at the first grid point :math:`z'_0`, or find an optimal :math:`L_0` by
-  minimising :math:`\widehat{\mathcal{R}}_0` over :math:`L`.
-* At each subsequent regularised position :math:`z'_i`
-
-  * evaluate the risk for :math:`L-\Delta L,\;L,\;L+\Delta L`,
-  * move :math:`L` towards the lowest-risk candidate.
-
-This *greedy* update avoids erratic jumps and accelerates computation.
-Because a uniform :math:`z'`-grid is created on the fly, the data are
-resampled, smoothed, and differentiated **in a single pass**—perfectly
-suited for the fast Fourier and Bayesian steps that follow.
+**How the selector moves along the trace.** At the first grid point
+PyRth scores candidate half-widths from the lower bound in steps of
+``window_increment``. At each subsequent point it scores the previous
+winner and its neighbors one increment away, within the configured
+bounds. The new winner supplies both the level and the local line slope.
+This greedy update limits width changes to one increment per grid point.
+The query grid is uniform in log time, from the first measurement up to
+but excluding the last. PyRth zero-pads the slope for deconvolution.
+The native measurements supply each local regression.

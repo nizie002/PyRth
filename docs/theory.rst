@@ -55,4 +55,5 @@ Using and checking the network
    Structure functions: cumulative resistance and capacitance in uniform and nonuniform models <theory/structure_functions>
    Distributed RC lines: simulation, Powell, COBYLA, trust-region fitting, bootstrap and comparison <theory/optimization_techniques>
    Measured step benchmark: prediction in withheld time bands <theory/algorithms/standard_step_benchmark>
+   Known-network benchmark: generating a clean step and scoring fitted spectra and structures <theory/algorithms/synthetic_step_benchmark>
    Converter benchmark: impedance accuracy, runtime, precision and differential structure functions <theory/algorithms/foster_to_cauer_benchmark>

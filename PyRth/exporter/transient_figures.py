@@ -122,7 +122,7 @@ class ZCurveFigure(StructureFigure):
             module.imp_smooth,
             linewidth=1.5,
             markersize=0.0,
-            label="loc. av." + module.label,
+            label="fitted step " + module.label,
             color=self.same_color(),
         )
 
@@ -133,9 +133,9 @@ class ZCurveFigure(StructureFigure):
 class DerivFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            "Impulse response",
+            "Fitted log-time slope",
             r"time, $t$, in s",
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$",
+            r"log-time slope, $dZ/d\ln t$, in K/W",
         )
 
     def plot_module_data(self, module):
@@ -156,7 +156,7 @@ class DerivFigure(StructureFigure):
 class BzFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            r"$B(z) = \log(h(z))$, log-derivative curve",
+            r"Log magnitude of the fitted slope, $B(z)=\ln |h(z)|$",
             r"time, $t$, in s",
             r"logarithmic derivative, $B(z)$",
         )
@@ -198,8 +198,8 @@ class FFTFigure(StructureFigure):
         self.ax.set_ylim(1e-6, 1e3)
         self.init_axes(
             "Fourier transform",
-            r"angular frequency, $\omega$, in rad/s",
-            r"power density, $|H|^2$, in (K $\cdot$ s W$^{-1})^2$",
+            r"angular frequency in radians per unit of natural-log time",
+            r"squared transform magnitude in (K/W)$^2$, or window gain",
         )
 
     def plot_module_data(self, module):
@@ -212,14 +212,14 @@ class FFTFigure(StructureFigure):
             module.current_filter,
             "o",
             markersize=3,
-            label="cur. filter" + module.label,
+            label="window gain " + module.label,
         )
         self.ax.semilogy(
             angular_freq,
             module.fft_idi_pegrm * module.current_filter,
             "o",
             markersize=3,
-            label="combined" + module.label,
+            label="magnitude squared times gain " + module.label,
         )
 
 
@@ -305,7 +305,7 @@ class DiffStrucFigure(StructureFigure):
         self.init_axes(
             "Differential structure function",
             r"thermal resistance, $R$, in K$\cdot$ W$^{-1}$",
-            r"thermal capacity, $C$, in s$\cdot$ W$^2$ $\cdot$ K$^{-2}$",
+            r"differential slope, $\Delta C_\Sigma/\Delta R_\Sigma$, in (J/K)/(K/W)",
         )
 
     def plot_module_data(self, module):
@@ -326,7 +326,7 @@ class LocalResistFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
             "Local thermal resistance",
-            r"thermal resistance, $R$, in K$\cdot$ W$^{-1}$",
+            r"cumulative thermal capacity, $C_\Sigma$, in J/K",
             r"local thermal resistance, $R_{\rm loc}$, in K$\cdot$ W$^{-1}$",
         )
 
@@ -386,7 +386,7 @@ class TheoDiffStrucFigure(StructureFigure):
         self.init_axes(
             r"Theoretical differential structure function",
             r"thermal resistance, $R$, in K$\cdot$ W$^{-1}$",
-            r"thermal capacity, $C$, in s$\cdot$ W$^2$ $\cdot$ K$^{-2}$",
+            r"differential slope, $\Delta C_\Sigma/\Delta R_\Sigma$, in (J/K)/(K/W)",
         )
 
     def plot_module_data(self, module):
@@ -463,9 +463,9 @@ class TheoSumTimeConstFigure(StructureFigure):
 class TheoImpDerivFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            "Theoretical impulse response",
+            "Theoretical log-time slope",
             r"time, $t$, in s",
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$",
+            r"log-time slope, $dZ/d\ln t$, in K/W",
         )
 
     def plot_module_data(self, module):
@@ -500,12 +500,12 @@ class TheoImpFigure(StructureFigure):
 class BackwardsImpDerivFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            "Backwards impulse response comparison",
+            "Reconstructed and fitted log-time slopes",
             r"time, $t$, in s",
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$",
+            r"log-time slope, $dZ/d\ln t$, in K/W",
         )
         self.ax.set_ylabel(
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$", color="blue"
+            r"log-time slope, $dZ/d\ln t$, in K/W", color="blue"
         )
 
     def plot_module_data(self, module):
@@ -775,7 +775,7 @@ class BootZCurveFigure(StructureFigure):
             module.boot_imp_perc_u,
             module.boot_imp_perc_l,
             alpha=0.5,
-            label="confidence interval" + module.label,
+            label="10th to 90th percentiles " + module.label,
             color=self.same_color(),
         )
 
@@ -783,9 +783,9 @@ class BootZCurveFigure(StructureFigure):
 class BootDerivFigure(StructureFigure):
     def setup_axes(self):
         self.init_axes(
-            "Bootstrapped impulse response",
+            "Bootstrap log-time slopes",
             r"time, $t$, in s",
-            r"impulse response, $h$, in K$\cdot$ W$^{-1}$",
+            r"log-time slope, $dZ/d\ln t$, in K/W",
         )
 
     def plot_module_data(self, module):
@@ -802,7 +802,7 @@ class BootDerivFigure(StructureFigure):
             module.boot_deriv_perc_u,
             module.boot_deriv_perc_l,
             alpha=0.5,
-            label="confidence interval" + module.label,
+            label="10th to 90th percentiles " + module.label,
             color=self.same_color(),
         )
 
@@ -830,7 +830,7 @@ class BootTimeSpecFigure(StructureFigure):
             module.boot_time_spec_perc_u,
             module.boot_time_spec_perc_l,
             alpha=0.5,
-            label="confidence interval" + module.label,
+            label="10th to 90th percentiles " + module.label,
             color=self.same_color(),
         )
 
@@ -858,7 +858,7 @@ class BootSumTimeSpecFigure(StructureFigure):
             module.boot_sum_time_spec_perc_u,
             module.boot_sum_time_spec_perc_l,
             alpha=0.5,
-            label="confidence interval" + module.label,
+            label="10th to 90th percentiles " + module.label,
             color=self.same_color(),
         )
 
@@ -885,14 +885,16 @@ class BootCumulStrucFigure(StructureFigure):
             module.boot_struc_cap_perc_u,
             module.boot_struc_cap_perc_l,
             alpha=0.5,
-            label="confidence interval" + module.label,
+            label="10th to 90th percentiles " + module.label,
             color=self.same_color(),
         )
 
 
 class ResidualFigure(StructureFigure):
     def setup_axes(self):
-        self.init_axes("Residuals", r"count", r"residuals")
+        self.init_axes(
+            "Bootstrap residuals", "measured minus smoothed impedance in K/W", "sample count"
+        )
 
     def plot_module_data(self, module):
         self.ax.scatter(module.bins, module.hist, label="bins")

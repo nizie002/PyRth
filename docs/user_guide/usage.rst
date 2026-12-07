@@ -158,6 +158,43 @@ PyRth supports four input modes to describe how raw measurement data is interpre
   - Parses `infile` (`.raw`), `infile_pwr` (`.pwr`), and `infile_tco` (`.tco`) to extract voltage and calibration.
   - Use when working directly with legacy T3Ster companion-file exports.
 
+.. _reading_diagnostic_curves:
+
+What do the derivative, Fourier and reconstruction plots show?
+--------------------------------------------------------------
+
+**The log-derivative signature.** The derivative export gives the fitted
+slope :math:`h=dZ/d\ln t` on the response grid. The ``bz_log_derivative``
+export takes one more logarithm: :math:`B(z)=\ln |h(z)|`, using the
+numerical slope in K/W per natural-log time unit. For a 1 K/W Foster
+branch at its time constant the slope is :math:`e^{-1}`, so the signature
+reads :math:`-1`. A positive and negative slope of equal size give the
+same signature. Zero slope gives a missing value (NaN) in the CSV and
+is omitted from the plot. Use the derivative export for signed values.
+
+**The Fourier diagnostic.** The ``frequency`` CSV stores the complex
+Fourier transform :math:`H_m` of those slope samples on a uniform grid
+with log-time spacing :math:`\Delta z`. Its frequency is in cycles per
+unit of *natural-log time*. The figure multiplies that coordinate by
+:math:`2\pi` to give radians per log-time unit. Its ``fft`` curve is
+:math:`|\Delta z\,H_m|^2`. At zero frequency the transform adds all
+the samples: slopes of (1, 2, 1, 0) spaced by 0.5 give a scaled sum
+of 2 K/W and a plotted value of 4 (K/W) squared. The other curves
+show the window gain :math:`F_m` and the plotted magnitude squared
+multiplied by that gain once. The reconstructed time-constant spectrum
+also requires :ref:`division by the thermal kernel <nid_fft_deconv>`.
+
+**The backward impedance difference.** In the step comparison plot, the
+red curve subtracts the observed impedance from the reconstructed step.
+The two can have different time grids. Over their overlap PyRth linearly
+interpolates the observations in *seconds* to the reconstruction times.
+For readings of 0.4 K/W at 1 s and 1.0 K/W at 3 s, the interpolated
+level at 2 s is 0.7 K/W. A reconstruction of 0.8 K/W gives a plotted
+difference of +0.1 K/W. The observations participated in the fit.
+The :ref:`measured benchmark <public_standard_step_benchmark>` instead
+withholds readings before fitting. For the relation between the spectrum
+and the backward curve, see :ref:`nid_foster_network`.
+
 Exports and Naming
 ---------------------
 

@@ -145,7 +145,9 @@ For each iteration :math:`k = 1, 2, \ldots, n`, starting at the heated terminal:
       Z_{k+1}(s)&=\dfrac{p_{k+1}(s)}{q_{k+1}(s)}.
       \end{aligned}
 
-#. **Stop** when :math:`p_{k+1}(s)=0`; all Cauer elements have been found.
+#. **Stop** when :math:`p_{k+1}(s)=0`. In exact arithmetic this happens
+   after one rung for each distinct Foster pole. PyRth uses the degree of
+   the assembled impedance denominator to set this number of divisions.
 
 **Why the division always works**
 
@@ -186,23 +188,18 @@ polynomials, representing the common pole with one term.
 
 **Numerical considerations**
 
-* **Coefficient growth** – Polynomial coefficients explode rapidly
-  (typically beyond 50–100 terms).  Use arbitrary-precision arithmetic once
-  double-precision runs out of mantissa bits.
-* **Conditioning** – Rescale :math:`s` (e.g. by the dominant time-constant)
-  before the first division to keep coefficients near unity.
-
-**When to stop early?**
-
-If only the front section of the structure function is required, terminate
-the division once the cumulative resistance exceeds the target layer, but
-retain the transformed remainder :math:`Z_{k+1}` as the termination model.
+Taking out the leading term subtracts quantities that can be close in
+size. The rounding error left by one subtraction can carry into the next
+division. With ``struc_method="polylong"``, PyRth assembles and divides
+the polynomials in MPFR at the configured ``precision`` in bits, then
+returns the ladder values as float64. The precision needed depends on
+both the number of poles and their time constants. The
+:ref:`converter benchmark <foster_to_cauer_benchmark>` shows how to
+check the resulting impedance against the original Foster sum.
 
 **Summary**
 
-The Foster-to-Cauer transformation is nothing more than **repeated Euclidean
-division** of two polynomials whose degrees differ by one.  
-Each quotient yields one thermal resistance and one thermal capacitance;
-the remainder becomes the dividend of the next step.  Starting from the
-positive-real Foster impedance guarantees convergence and keeps every
-intermediate network physically meaningful in exact arithmetic.
+Each quotient yields one thermal resistance and one thermal capacitance.
+The remainder and the extracted resistance define the next tail
+impedance. In exact arithmetic a positive Foster network gives positive
+RC elements at each division.

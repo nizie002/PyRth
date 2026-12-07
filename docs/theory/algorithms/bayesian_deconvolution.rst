@@ -313,6 +313,27 @@ the sums that will be used. Near the roundoff scale it recomputes the
 affected row or column directly from the kernel before continuing. These
 extra sums can increase the runtime on difficult inputs.
 
+**When is a sum small enough to recompute?** Suppose the input to the
+product is :math:`x`. Each kernel weight :math:`k_\ell` and input is
+nonnegative, so :math:`(\sum_\ell k_\ell)\max_i x_i` bounds the size
+of any output entry. PyRth scales that bound to the precision of a
+floating-point FFT. With transform length :math:`L` and double-precision
+machine epsilon :math:`\epsilon`, the check uses
+
+.. math::
+
+   T(x)=16\,\epsilon\,\log_2 L
+        \left(\sum_\ell k_\ell\right)\max_i x_i.
+
+For example, with :math:`L=1024`, weights summing to one and a largest
+input of 2, the threshold is about :math:`7.1\times10^{-14}`. At a positive
+observation, a forward prediction at or below this threshold, or a
+nonfinite one, is recomputed by summing the products directly. The
+backward check uses the ratios as its input :math:`x` and applies to
+positive density bins. The update uses the recomputed sum itself, even
+if it is smaller than the threshold. This preserves small real
+contributions that setting a minimum prediction would change.
+
 What changes with more iterations?
 ----------------------------------
 

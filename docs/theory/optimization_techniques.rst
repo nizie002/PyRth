@@ -5,29 +5,16 @@
 Simulating and fitting distributed thermal RC lines
 ===================================================
 
-Network identification by deconvolution (NID) normally concludes once
-the Foster ladder (see :ref:`nid_foster_network`) has been converted to a
-structure function (:ref:`structure_functions`).  PyRth can extend that
-flow with an optimisation stage that refines the structure function so
-its forward-simulated thermal impedance matches the measurement as
-closely as possible.  This page describes the optimisation workflow
-implemented by :mod:`PyRth.transient_optimizer` and the
-``optimization_module`` helpers.
+.. _why-optimise:
 
-
-Why Optimise?
--------------
-
-Steps such as differentiation (:ref:`nid_derivation`), Fourier/Bayesian
-deconvolution (:ref:`nid_fft_deconv`, :ref:`nid_bayes_deconv`) and the
-Foster→Cauer conversions (:ref:`polynomial_long_division`,
-:ref:`nid_khatwani`, :ref:`nid_sobhy`, :ref:`nid_lanczos`,
-:ref:`nid_boor_golub`) amplify noise and sparsity in the raw data.  The
-resulting structure function may show smeared peaks, few points in slow
-regions, or a blurred divergence near steady state.  Optimisation-based
-identification addresses these artefacts by fitting a simplified
-structure function directly to the thermal impedance, which is a much
-better-behaved quantity numerically.
+PyRth can start from an identified :ref:`structure function <structure_functions>`,
+approximate it by a piecewise-uniform RC line, and fit that line to the
+thermal step response. Differentiation and inverse estimation can make an
+identified structure sensitive to noise and gaps in time coverage. The fit
+compares directly with impedance samples and uses fewer parameters
+than the starting ladder. The resulting section boundaries
+are features of the fitted model. The step data may resolve only some of
+those features.
 
 
 .. _theoretical_rc_line:
@@ -108,24 +95,33 @@ on p. 34, note its conjugated characteristic impedance. For the
 thermal Laplace balances above the same :math:`Z_{0,i}` appears
 throughout, as in (2.11).
 
-PyRth evaluates :math:`Z(s)` just below the negative real axis, as in
-:ref:`nid_alternative_route`. For each logarithmic time-constant bin it
-stores the mass
-:math:`R_i^\mathrm{bin}\approx\operatorname{Im} Z(s_\delta)\,\Delta\zeta/\pi`
-in K/W. The finite tilt ``theo_delta`` broadens the spectral features. The
-spacing set by ``theo_time_size`` must resolve those features. With a
-fixed grid a smaller tilt can leave a narrow peak undersampled. The
-default grid has 30,000 points and the default tilt is 0.5 degrees,
-expressed in radians in ``theo_delta``.
+PyRth samples the spectrum on a uniform grid in :math:`\zeta=\ln\tau`
+using the :ref:`tilted Laplace axis <nid_alternative_route>`. At grid point
+:math:`\zeta_j`, the complex frequency and resistance per bin are
 
-To recover the response, PyRth adds the log-time kernels centered at each
-bin's :math:`\zeta_i`, weighted by :math:`R_i^\mathrm{bin}`, as in
-:ref:`nid_time_constant_spectrum`. Integrating the resulting slope on the
-``theo_time`` grid by the trapezoidal rule gives the simulated step. The
-integral starts at the first grid point. A window that starts after the
-fast response or ends before the relevant slow dynamics can change the
-simulated curve. The theoretical workflow and the Powell and COBYLA
-fits share this simulation path.
+.. math::
+
+   s_j=-e^{-\zeta_j}(\cos\delta+\mathrm{i}\sin\delta),
+   \qquad
+   B_j=\frac{\Delta\zeta}{\pi}\operatorname{Im}Z(s_j).
+
+The finite tilt :math:`\delta` (setting ``theo_delta``) broadens spectral
+features. For a fixed range, increasing ``theo_time_size`` makes the
+spacing smaller. A narrower tilt needs smaller spacing to avoid missing
+peaks. The default grid has 30,000 points and the default tilt is 0.5
+degrees, expressed in radians.
+
+The slope of a single step branch of unit resistance on the logarithmic
+time axis is :math:`w(x)=\exp(x-e^x)`, with :math:`x=z-\zeta_j` and
+:math:`z=\ln t`. PyRth convolves the bin masses :math:`B_j` with samples
+of this kernel on a finite grid spanning approximately :math:`[-7,7]` in
+:math:`x` and aligns the kernel maximum with each bin. It then integrates
+the resulting slope by the trapezoidal rule, starting with zero at the
+first point of the ``theo_time`` grid. With the full kernel and spectrum,
+that finite integral would yield :math:`a(z)-a(z_\mathrm{first})`.
+Fast dynamics before the first point and slow modes outside the spectral
+grid can therefore affect the simulation. The theoretical workflow and
+the Powell and COBYLA fits use this route.
 
 
 .. _three-stage-pipeline:
@@ -133,20 +129,23 @@ fits share this simulation path.
 Starting from a network, simplifying it and fitting the step
 ------------------------------------------------------------
 
-The optimisation workflow is split into three consecutive stages:
+The optimisation workflow has three stages.
 
-1. **Initial network.** Run the selected identification method, or reuse a
-   completed identification. The standard path uses passive ridge. Its
-   spectrum and Cauer ladder provide the starting point for refinement.
+1. **Initial network.** Run standard identification, or pass its completed
+   result as ``model`` to ``Evaluation.optimization_module``. The default
+   standard estimator uses passive ridge. Other standard identification
+   methods can also supply the processed impedance, spectrum and Cauer
+   curve.
 2. **Structure simplification.** Choose ``opt_model_layers`` uniform RC
-   sections. The section count sets both the number of slopes in the
-   cumulative structure and the number of resistance and capacitance
-   parameters. ``struc_init_method="optimal_fit"`` fits a piecewise-linear
-   structure to the initial Cauer curve. ``"x_sampling"`` places breakpoints
-   at evenly spaced cumulative resistances across a slightly shortened
-   curve. The initial sections supply a starting point for the impedance fit.
-3. **Non-linear optimisation.** Adjust the ``2n`` section parameters to fit
-   the measured step on the logarithmic time axis.
+   sections. The default ``struc_init_method="optimal_fit"`` fits a
+   piecewise-linear structure to the initial Cauer curve.
+   With ``"x_sampling"``, a multi-section seed uses evenly spaced cumulative
+   resistances from the first point to 97% of the resistance span and
+   interpolates the corresponding capacities. A one-section seed uses the
+   original endpoint.
+3. **Non-linear optimisation.** Adjust the :math:`n` section resistances and
+   :math:`n` section capacities against the impedance samples on the
+   logarithmic time axis.
 
 To read the two objectives below, follow what changes at each trial.
 In the first, the reference is the cumulative capacity of the initial
@@ -162,9 +161,10 @@ another. The integral adds these squared errors with their widths in log
 time. Taking the square root returns a score in K/W. Reducing the score
 improves agreement with the measured step.
 
-All three steps are driven automatically by
-``Evaluation.optimization_module`` or can be scripted manually through
-``TransientOptimizer``.
+The two objectives follow equations (2.12) and (2.13) of Ziegeler's
+dissertation. ``Evaluation.optimization_module`` runs all three stages.
+``TransientOptimizer`` exposes the two fitting stages for callers that
+already have the trace and initial structure.
 
 
 .. _structure-simplification-objective:
@@ -183,11 +183,14 @@ conventional structure to that of the simplified one.  The objective
 
 measures relative capacitance discrepancies over the resistance interval
 retained from the initial structure. PyRth drops about the last 5% of its
-resistance span before sampling the log-capacitance reference. For two or
-more sections it seeds breakpoints along the arc of that curve in
-:math:`(R_\Sigma,\ln C_\Sigma)` and uses Powell to fit their positions.
-The last resistance breakpoint is restored to the original total for
-initialization.
+resistance span and interpolates the reference log capacity onto 10,000
+evenly spaced resistance points. For two or more sections it seeds
+breakpoints using distances along the curve in
+:math:`(R_\Sigma,\ln C_\Sigma)`. In each Powell trial it sorts the resistance
+and log-capacity coordinates independently, exponentiates the capacity
+coordinates, interpolates the resulting piecewise-linear cumulative
+capacity, then takes its logarithm for comparison. The last fitted
+resistance breakpoint is restored to the original total for initialization.
 For a single section :math:`C_\Sigma=kR_\Sigma`, the log error at each
 point is :math:`\ln C_\Sigma-\ln R_\Sigma-\ln k`. Least squares fits a
 constant to these log slopes, so :math:`\ln k` is their sample mean.
@@ -199,9 +202,14 @@ constant to these log slopes, so :math:`\ln k` is their sample mean.
 
 How PyRth scores the difference from the measured step
 ------------------------------------------------------
-Once a simplified structure function exists, the optimiser searches for
-the best fit to the measured impedance over the selected log-time window.
-The score is
+The fit uses the impedance samples supplied by identification. With
+``opt_use_extrapolate=False`` and a ``lower_fit_limit``, it starts at the
+first sample at or after that limit. Otherwise it uses the full processed
+trace. If identification estimated a constant impedance offset, PyRth
+subtracts it from the target because the RC line starts at zero.
+
+For target samples :math:`a_\mathrm{measured}` and model values
+:math:`a_\mathrm{opt}` at :math:`z=\ln t`, the score is
 
 .. math::
 
@@ -211,9 +219,12 @@ The score is
 
 **Powell and COBYLA.** Each trial starts from cumulative resistance
 breakpoints and the logarithms of cumulative capacitances. PyRth sorts
-each set, exponentiates the capacitances and takes successive differences
-from zero. Each section total has a numerical floor of :math:`10^{-10}` in
-its own units. PyRth simulates their step by
+each set, exponentiates the log capacitances and takes successive
+differences from zero. For example, cumulative resistance coordinates
+:math:`(5,2)` and log-capacitance coordinates :math:`(\ln 7,0)` give
+section totals :math:`(2,3)` K/W and :math:`(1,6)` J/K. Each section
+total has a numerical floor of :math:`10^{-10}` in its own units.
+PyRth simulates their step by
 :ref:`tilt and reconvolution <theoretical_rc_line>`,
 interpolates to the fit times and applies trapezoidal integration to the
 squared residuals in :math:`z`.
@@ -224,10 +235,20 @@ those directions using the progress over a cycle. ``opt_method="COBYLA"``
 uses nearby trial values to build local linear approximations to the
 objective and inequality constraints, then searches within a trust region.
 PyRth passes separate bounds on the breakpoint coordinates to Powell and
-explicit endpoint and ordering constraints to COBYLA. Both methods work
-from scalar objective values without computing a Jacobian. The RC-line
-impedance uses complex128 arithmetic. The Foster-to-Cauer initialization
-uses the MPFR ``precision`` setting.
+explicit endpoint and ordering constraints to COBYLA. Both use a
+nominal resistance interval from :math:`10^{-4}` K/W to 1.3 times the last target
+sample. Let :math:`c_-` and :math:`c_+` be the smallest and largest seed
+log-capacitance coordinates, with span :math:`d=c_+-c_-`. The interval
+is :math:`[c_--0.35d,\ c_++2d]`. For a one-section seed this interval
+collapses to the seed log capacitance.
+For one section, keep the initial resistance at or below 1.3 times the
+last target sample. Above that bound the seed adjustment divides by the
+number of sections minus one, and Powell can return a nonfinite resistance.
+
+Both solvers work from scalar objective values without computing a
+Jacobian. The RC-line impedance uses complex128 arithmetic. The initial
+Foster-to-Cauer conversion follows the arithmetic of the selected
+:ref:`conversion method <nid_lanczos>`.
 
 .. _direct_step_fit:
 
@@ -258,11 +279,32 @@ are therefore
    \qquad
    \text{log-time slope:}\quad e^\lambda Z(\lambda/t)\,d\lambda.
 
-The contour and its common prefactor are the same in both integrals.
-At each node, multiplying the step contribution by :math:`\lambda_j`
-gives its log-slope contribution. The reported spectrum still uses ``theo_delta`` and
-``theo_time_size``. These settings can change how well that spectrum
-reconvolves to the direct response.
+PyRth uses the fixed Talbot rule of
+`Abate and Whitt (2006), equations (42) and (43) <https://doi.org/10.1287/ijoc.1050.0137>`_.
+Set :math:`M=16`, :math:`b=2M/5`, and
+:math:`\theta_j=j\pi/M`. The real node uses a half factor. The nodes and
+weight factors are
+
+.. math::
+
+   \lambda_0 &= b,\qquad v_0=\tfrac12,\\
+   \lambda_j &= b\,\theta_j(\cot\theta_j+\mathrm{i}),\\
+   v_j &= 1+\mathrm{i}\bigl(\theta_j(1+\cot^2\theta_j)-\cot\theta_j\bigr),
+          \qquad 1\le j<M.
+
+With :math:`W_j=(2/5)e^{\lambda_j}v_j/\lambda_j`, PyRth computes
+
+.. math::
+
+   a(\ln t) &\approx \operatorname{Re}\sum_{j=0}^{M-1}W_j Z(\lambda_j/t),\\
+   \frac{da}{dz}(\ln t) &\approx
+          \operatorname{Re}\sum_{j=0}^{M-1}\lambda_j W_j Z(\lambda_j/t).
+
+Multiplying each step contribution by its node thus gives its log-slope
+contribution. The reported spectrum still comes from the tilted-axis
+calculation on the theoretical grid. Its approximation error depends on
+``theo_delta`` and ``theo_time_size``. The direct step and slope use the
+Talbot sums.
 
 Consider three measurements at 1, 2 and 4 s. Their log-time spacings are
 equal.
@@ -284,15 +326,13 @@ impedance. The objective sent to least squares is proportional to
    \sum_i r_i^2,\qquad
    r_i=\sqrt{w_i}\,\frac{a_\mathrm{opt}(z_i)-a_\mathrm{measured}(z_i)}{A}.
 
-These weights express integration in log time. All fits of a given trace
-use the same :math:`A` and log-time width, so this normalization has no
-effect on which direct prediction minimizes the integrated squared error.
-At each trial the Jacobian predicts how the residuals change under a
-small change in section parameters. PyRth differentiates the cascade
-from each section through all the sections upstream of it. The
-trust-region solver chooses a bounded update using this local model and
-compares the predicted improvement with the evaluated one to adjust the
-size of its next search region.
+For spacings :math:`d_i=z_{i+1}-z_i`, each sample gets half the
+interval to its left and half the interval to its right, with a missing
+interval treated as zero. Dividing by :math:`z_\mathrm{max}-z_\mathrm{min}`
+gives :math:`w_i`. The scale :math:`A` is positive and uses the same
+offset-adjusted target as the fit. Multiplying the residual norm by
+:math:`A\sqrt{z_\mathrm{max}-z_\mathrm{min}}` recovers the unnormalized
+trapezoidal score :math:`o_\mathrm{imp}` for the direct prediction.
 
 For two sections, let :math:`q=\ln(R_1/R_2)`. Then :math:`R_1=e^qR_2`.
 The sections must add to :math:`R_\mathrm{tot}`, so
@@ -304,27 +344,68 @@ The sections must add to :math:`R_\mathrm{tot}`, so
 
 For example, :math:`q=\ln 2` assigns two thirds to the first section and
 one third to the second. Both stay positive at any finite ratio. PyRth
-uses the same construction for more sections, with one log ratio per
-section relative to the last. It fits the logarithm of each capacitance
-and the log of total resistance divided by the final measured impedance.
-Bounding the latter by :math:`\ln 1.3` caps total resistance at 1.3
-times that measurement. The spectrum-reconvolution solvers use the same
-upper limit for the cumulative resistance breakpoints. That bound assumes
-the fit window approaches steady state. All samples enter the trapezoidal
-log-time objective. For dense traces the solver evaluates the smooth model
-and Jacobian on a coarser log-time grid and interpolates both with cubic
-splines.
+uses the same construction for more sections. If
+:math:`q_i=\ln(R_i/R_n)` for :math:`i<n` and :math:`q_n=0`, it sets
+:math:`f_i=e^{q_i}/\sum_k e^{q_k}` and :math:`R_i=R_\mathrm{tot} f_i`.
+It fits :math:`\ln C_i` and :math:`p=\ln(R_\mathrm{tot}/A)`. The
+upper bound :math:`p\le\ln 1.3` assumes the fit window approaches
+steady state.
 
-Compare the same impedance score for the initial line, refined line and
+To build the Jacobian, write the impedance of a section as
+:math:`F=Z_0(u+h)/(1+hu)`, where :math:`u=Z_L/Z_0` and
+:math:`h=\tanh\gamma`. Differentiating with respect to the load at
+fixed section parameters gives :math:`F_L=(1-h^2)/(1+hu)^2`.
+At fixed load the two logarithmic derivatives are
+
+.. math::
+
+   \frac{\partial F}{\partial\ln Z_0}&=F-Z_L F_L,\\
+   \frac{\partial F}{\partial\ln \gamma}&=Z_0\gamma(1-u^2)F_L.
+
+Since :math:`Z_0\propto\sqrt{R/C}` and
+:math:`\gamma\propto\sqrt{RC}` at fixed :math:`s`, half the sum of
+these expressions gives the derivative with respect to :math:`\ln R_i`.
+Half the second expression minus half the first gives the derivative
+with respect to :math:`\ln C_i`. Each section's sensitivity is multiplied
+by the load derivatives of the upstream sections to give its effect at the
+source. PyRth sums those contributions with the same Talbot weights as
+for the step. In the numerical cascade, when the real part of
+:math:`\gamma` exceeds 20, PyRth uses :math:`h=1` and the load derivative
+vanishes.
+
+Let :math:`J_{R,i}` be the resulting derivative of the step with respect
+to :math:`\ln R_i`. Increasing :math:`p` increases every log resistance
+equally, so the step derivative with respect to :math:`p` is
+:math:`\sum_i J_{R,i}`. Increasing :math:`q_j` gives a derivative
+:math:`J_{R,j}-f_j\sum_i J_{R,i}` because the fractions share a common
+denominator. The residual Jacobian applies the same
+:math:`\sqrt{w_i}/A` row scale as the residual. On dense traces PyRth
+can evaluate the step and Jacobian on a coarser log-time grid with at
+most 0.08 log units between points, then cubic-spline interpolate both.
+Every measurement keeps its original trapezoidal weight.
+
+The trust-region solver uses this Jacobian to predict how a bounded
+parameter update will change the residual. It compares predicted and
+evaluated improvement to set the size of the next search region.
+
+PyRth logs the impedance score for the initial line, refined line and
 response reconstructed from the original identification spectrum. A lower
 score shows closer agreement with the observed step. Similar scores can
 arise from structures with different boundaries, especially near the
 ends of a limited observation window. Changes in those boundaries across
 replicas or model orders help reveal which interfaces the data resolve.
+For an exact example, two adjacent sections of :math:`(2,4)` and
+:math:`(3,6)` in K/W and J/K share the same :math:`C/R` and hence
+the same :math:`Z_0`. With :math:`Z_L=Z_0\tanh\gamma_2` in the
+first section, the loaded recursion reduces by the addition rule for
+:math:`\tanh` to :math:`Z_0\tanh(\gamma_1+\gamma_2)`. That is
+the impedance of the single :math:`(5,10)` section. Both give about
+0.798 K/W at 1 s. The step therefore contains no information about the
+location of that interface.
 
-Set ``opt_max_nfev`` to a positive integer to limit residual evaluations
-(default 1,000). Each evaluation compares the prediction to the entire fit
-trace. If the returned fit reaches its limit before convergence, PyRth logs
+For TRF, set ``opt_max_nfev`` to a positive integer to limit residual
+evaluations (default 1,000). Each evaluation compares the prediction to
+the entire fit trace. If the fit reaches its limit before convergence, PyRth logs
 a warning and returns the fit. Inspect ``module.optimization_result``
 for the termination message and the evaluation count (``nfev``).
 PyRth also warns when a converged fit reaches the total-resistance bound.
@@ -342,18 +423,32 @@ How much do the fitted results change when the noise changes?
 traces and refits the chosen estimator on each one. Set ``evaluation_type``
 to ``"bootstrap_standard"`` to repeat identification or
 ``"bootstrap_optimization"`` to repeat identification and refinement.
-``random_seed`` makes the draws repeatable. In either mode, for sample :math:`i` of replica
-:math:`b` the drawn impedance is :math:`a_b(t_i)=a_\mathrm{center}(t_i)
-+\sigma\epsilon_{bi}`, with independent :math:`\epsilon_{bi}` from the
-standard normal distribution. Each replica uses the reference times. With
-the automatic ridge selection, the decision is made once on the reference
-and stays fixed for the replica fits.
+Standard bootstrap summarizes the smoothed identification curves. The
+optimization variant summarizes the responses of the fitted RC lines.
+``random_seed`` makes the draws repeatable. Each replica uses the
+reference times and adds independent Gaussian noise to its reference
+center,
+
+.. math::
+
+   a_b(t_i)=a_\mathrm{center}(t_i)+\sigma\epsilon_{bi},
+   \qquad \epsilon_{bi}\sim\mathcal N(0,1).
+
+PyRth passes every replica as an impedance trace. When both
+``deconv_mode`` and ``derivative_method`` are ``"auto"``, PyRth selects
+the ridge penalty and observability weighting using the reference and
+keeps those settings fixed across replicas.
 
 * ``bootstrap_mode="from_data"`` starts with the smoothed identification
-  curve and estimates the noise width from the measured-minus-smoothed
-  residuals. Ridge, compact Foster, covariance-aware LOWESS and monotone
-  spline use the residual standard deviation. The legacy route estimates
-  a Gaussian width by fitting the residual histogram. For example, a
+  curve on the processed measurement times, including when the completed
+  fits will be refined RC lines. With ridge, compact Foster,
+  covariance-aware LOWESS or monotone spline, let :math:`e_i` be the
+  measured impedance minus the smooth curve. The noise width is the
+  population standard deviation
+  :math:`\sqrt{\sum_i(e_i-\bar e)^2/N}`, where :math:`N` is the number
+  of samples and :math:`\bar e` is their mean residual. The legacy
+  route instead fits a Gaussian to the 30-bin residual histogram and uses
+  the magnitude of the fitted width. For example, a
   noise width of 0.01 K/W around a fitted value of 1 K/W gives a replica
   input of :math:`1+0.01(-2)=0.98` K/W when the dimensionless draw is
   :math:`\epsilon_{bi}=-2`.
@@ -391,26 +486,49 @@ index :math:`0.10(3-1)=0.2`. At 1 s this is 20% of the way from 0.98 to
 1.00.
 Each time has its own sorted values, so the median at 1 s and the median
 at 3 s can come from different fits. The same pointwise calculation
-applies to the derivative and spectral bins on their common grids. For
-cumulative spectrum bands, PyRth sums the bin masses within each replica
-before taking percentiles. For structure bands, it samples each
-cumulative curve on a shared resistance grid, using only curves that
-have begun at a given resistance and holding their final capacitance
-beyond their last sample. The 10th and 90th percentiles describe the
-middle 80% of modeled variation at each coordinate under the assumed
-noise model. Calibration error and time-correlated measurement noise
-require additional uncertainty information.
+applies to the derivative and bin masses on their respective common
+grids. Compact Foster fits can place poles off grid. For the ensemble
+spectrum a pole contributes its resistance to the first bin whose log
+time constant is at least that of the pole, using an endpoint bin if
+outside the grid. For cumulative spectrum bands, PyRth sums bin masses
+within each replica before taking percentiles. For example, replicas with
+bin masses :math:`(0,2)`, :math:`(1,1)` and :math:`(2,0)` K/W
+all give 2 K/W at the last cumulative bin. The 10th and 90th percentiles
+there are both 2 K/W, though each individual bin spans 0.2 to 1.8 K/W
+between its 10th and 90th percentiles.
+
+For structure bands, PyRth uses 10,000 evenly spaced points from the
+earliest starting resistance to the largest ending resistance among
+the replicas. At each point it linearly interpolates the curves that
+have started and holds their final capacitance beyond their last sample.
+For example, consider curves with endpoints at 2 K/W and 4 K/W and final
+capacitances 2 J/K and 8 J/K. If the second curve gives 6 J/K at 3 K/W,
+the median at 3 K/W is the average of 2 and 6, or 4 J/K.
+
+These are pointwise intervals under the independent, common-width
+Gaussian noise model. Coverage for an entire curve is a different
+quantity. Calibration uncertainty, time-correlated noise and estimator
+bias can affect the real error.
 
 .. _comparison_metrics:
 
 Comparison with a known structure
 ---------------------------------
-``Evaluation.comparison_module`` constructs a theoretical RC line and
-passes its simulated step through the selected identification or
-optimization. Give ``iterable_keywords`` to sweep settings across runs.
-With a bootstrap evaluation type, each variant draws from its theoretical
-step and PyRth compares its pointwise median cumulative spectrum and
-structure with the corresponding reference.
+``Evaluation.comparison_module`` uses a simulated impedance trace to
+test recovery of a known RC line. With ``evaluation_type="standard"``
+or ``"optimization"``, one theoretical response supplies the trace and
+reference for every variant. Set ``input_mode="impedance"`` for that
+trace. With a bootstrap evaluation type, each variant draws from its
+own theoretical reference and PyRth compares the pointwise median
+cumulative spectrum and structure against that reference.
+
+Name the settings to vary in ``iterable_keywords`` and supply
+equal-length sequences for them. The sweep pairs corresponding entries.
+For example, ``opt_model_layers=[2, 4]`` and
+``opt_method=["Powell", "trf"]`` give a two-section Powell fit and a
+four-section TRF fit when both settings are named. On bootstrap rows
+with the same reference trace, use the same ``random_seed`` and
+``repetitions`` to compare fits on the same simulated perturbations.
 
 To read a cumulative spectrum, add up the resistance of every branch
 whose log time constant is at or below :math:`\zeta`. For the 1 s and 3 s
@@ -420,22 +538,34 @@ scores measure different aspects of the result.
 
 * :math:`m_R=\bigl[\int (R_{\Sigma,\mathrm{fit}}-R_{\Sigma,\mathrm{ref}})^2
   \,d\zeta\bigr]^{1/2}` compares the cumulative spectra. PyRth uses
-  linear interpolation on their shared log-time-constant domain. This
+  linear interpolation on the union of both grids inside their common
+  log-time-constant interval, then applies the trapezoidal rule. This
   measures how much resistance has accumulated by each time constant.
+  For two bins at 1 and 3 s, masses :math:`(1,1)` and :math:`(2,1)`
+  K/W differ by 1 K/W in cumulative resistance across the shared
+  interval. Their score is :math:`\sqrt{\ln 3}\approx 1.048` K/W.
 * :math:`m_S=\int |\ln(C_{\Sigma,\mathrm{fit}}/C_{\Sigma,\mathrm{ref}})|
   \,dR_\Sigma` compares cumulative capacity at equal resistance. It
-  runs from the first theoretical resistance to the recovered maximum
-  or the first crossing of :math:`10^6` J/K. PyRth interpolates capacity
-  linearly and extends the final theoretical segment if necessary. It
-  caps both capacities at :math:`10^6` J/K for the log comparison. A
-  factor-of-two error over a 0.4 K/W interval below the cutoff contributes
-  :math:`0.4\ln 2\approx0.277` K/W.
+  runs from the reference resistance at minimum capacitance to the first
+  recovered capacitance maximum. The upper limit is the first crossing
+  of :math:`10^6` J/K if reached sooner. PyRth interpolates capacity linearly,
+  adds the origin if a curve starts above zero resistance, and extends the
+  final theoretical segment if necessary. It caps both capacities at
+  :math:`10^6` J/K and integrates with one million equal-width midpoint
+  samples. A factor-of-two error over a 0.4 K/W interval below the cutoff
+  contributes :math:`0.4\ln 2\approx0.277` K/W.
 * :math:`\Delta R_\Sigma=|R_{\Sigma,\mathrm{fit}}^{\mathrm{end}}
   -R_{\Sigma,\mathrm{ref}}^{\mathrm{end}}|` compares the last resistances
   of the two structure curves. These endpoints are taken before applying
   the integration cutoff used by :math:`m_S`.
 
-These scores can distinguish a small step residual from recovery of the
-known synthetic structure. On measured data with unknown internal
-structure, :math:`o_\mathrm{imp}` measures agreement within the fitted
-window and fit sections may be poorly determined.
+The comparison result exposes one score per variant in each of
+``time_const_comparison``, ``structure_comparison`` and
+``total_resist_diff``. Read :math:`m_S` with the endpoint error. A short
+recovered curve can have small log-capacitance error over the interval
+it covers while missing substantial resistance. For bootstrap comparisons, the resistance grid
+ends at the largest endpoint across replicas, so
+:math:`\Delta R_\Sigma` uses that endpoint. The reported comparison
+scores are distances from the summary curves to the reference.
+On measured data with unknown internal structure, :math:`o_\mathrm{imp}`
+measures agreement within the fitted window.

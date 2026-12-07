@@ -51,9 +51,11 @@ together.
 the supplied times are elapsed times from the step and the supplied levels
 are already thermal impedance. Every branch starts at zero when :math:`t=0`.
 If the first sample is at a later time, its value includes the rise before
-that time. Ridge fits those original timestamps and values, including the
+that time. Ridge fits the supplied timestamps and levels, including the
 first sample. The zero follows from the model equation and introduces no
-extra observation or early continuation.
+extra observation or early continuation. If you explicitly enable
+:ref:`early impedance normalization <nid_early_normalization>`, ingest
+rescales the levels before they reach the fit.
 
 **Why add a penalty?** Suppose two candidate branches rise at practically
 the same time. The data mostly constrain their *sum*. In the limiting case
@@ -161,9 +163,29 @@ This bound describes the true step and does not guarantee fit accuracy.
 After an early cut, the fitted fast resistance can be accurate even when
 its exact time constant is unresolved.
 
-For long traces PyRth reduces blocks of the least-squares matrix to a QR
-factor. Orthogonal transformations preserve the residual norm, and the
-nonnegative optimization still acts on the same resistance coefficients.
+**How the solve handles a long trace.** PyRth evaluates a branch fraction
+as ``-expm1(-t/tau)``. At :math:`t/\tau=10^{-18}`, subtracting the
+rounded exponential from one in double precision gives zero, while
+``expm1`` gives the completed fraction of about :math:`10^{-18}`.
+
+When the number of observations times the number of candidates exceeds
+two million, PyRth reduces the data residual rows in blocks. Write
+:math:`X=A/\sqrt{n}` and :math:`b=y/\sqrt{n}` for the uncentered
+fit (use :math:`PA` and :math:`Py` for the fit with a constant).
+Include the observations as the last column of the block. The joint
+factorization :math:`[X\; b]=QT` gives
+
+.. math::
+
+   \|XR-b\|_2^2
+   =\left\|Q T\binom{R}{-1}\right\|_2^2
+   =\left\|T\binom{R}{-1}\right\|_2^2.
+
+The columns of :math:`Q` are orthonormal, so multiplication by
+:math:`Q` preserves length. The same identity lets PyRth keep only the
+short factor :math:`T` from each update. Stack the next rows under
+that factor and reduce again. After appending the ridge penalty rows,
+the nonnegative solve still chooses the original resistance coefficients.
 
 .. _compact_foster_fit:
 
@@ -276,10 +298,16 @@ average still has variance :math:`\sigma^2`. The covariance matrix
 combination of samples, including the weights of a local slope estimate.
 
 Select ``derivative_method="covariance_lowess"`` with a derivative-based
-inverse such as Bayesian deconvolution. On the native log-time samples,
-tricube-weighted local quadratic and cubic fits give a bank of linear
-rows for level and slope. Effective support and conditioning checks screen
-the rows. At a query :math:`x_*` with trial radius :math:`B`, put
+inverse such as Bayesian deconvolution. It requires at least nine
+strictly increasing times. On the native log-time samples, tricube-weighted
+local quadratic and cubic fits give a bank of linear rows for level and
+slope. The method tries several radii and increases them where the
+sampling is sparse. Counting readings alone can overstate support when
+one weight dominates. For example, four equal weights give an effective
+sample count of four under :math:`(\sum_i w_i)^2/\sum_i w_i^2`, while
+one positive weight gives one. PyRth uses this count and checks the
+conditioning and size of the fitted rows. At a query :math:`x_*` with
+trial radius :math:`B`, put
 :math:`u=(x-x_*)/B`. A polynomial fitted on this scaled axis has the form
 :math:`p(u)=c_0+c_1u+c_2u^2+\cdots`. At the query, :math:`u=0`. Its level
 is therefore :math:`c_0` and, since :math:`du/dx=1/B`, its slope is
@@ -322,16 +350,77 @@ The reference itself can be biased. The resulting score is a local risk
 proxy for bandwidth selection. See `Stein's risk-estimation paper
 <https://doi.org/10.1214/aos/1176345632>`_.
 
-To estimate :math:`\Sigma` from one trace, the algorithm divides short
-stretches of data into blocks. Within each block it forms weighted sums
-that vanish for any cubic trend. For example, on equally spaced samples
-the weights :math:`(1,-4,6,-4,1)` cancel a constant, linear, quadratic or
-cubic signal. On the actual timestamps PyRth constructs such contrasts
-from the local polynomial basis. It compares their scatter under
-independent noise and positively correlated noise, allowing the noise
-amplitude to vary across the trace. The fitted covariance enters the
-risk calculation. Nearby level and slope estimates still come from the
-tricube-weighted polynomial fits.
+Estimating the covariance from one trace
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The first estimate predicts each center reading from the previous two
+and next two readings using cubic interpolation. For
+interpolation weights :math:`w_k` and independent noise, the prediction
+error has variance :math:`\sigma^2(1+\sum_k w_k^2)`. Divide by
+:math:`\sqrt{1+\sum_k w_k^2}` and use the median absolute deviation
+to estimate one reading's noise standard deviation. PyRth falls back
+to this independent-noise estimate if it has fewer than four usable
+blocks for comparing covariance models.
+
+For that comparison, PyRth divides the samples into disjoint blocks and
+discards blocks that span more than 1.72 log-time units. It forms
+orthonormal contrasts :math:`C` on each block. Each row of :math:`C`
+is perpendicular to the vectors of constant, linear, quadratic and
+cubic values on the actual timestamps. Thus :math:`Cy` removes any
+cubic trend in the block. If the original noise has covariance
+:math:`\Sigma`, the contrast has covariance :math:`C\Sigma C^T`.
+For example, on five equally spaced readings the contrast
+:math:`c=(1,-4,6,-4,1)/\sqrt{70}` has variance :math:`\sigma^2` under
+independent noise. If correlation is :math:`0.6^{|i-j|}` between
+readings :math:`i` and :math:`j`, then :math:`c\Sigma c^T\approx
+0.2823\sigma^2`. Differencing can hide noise shared by adjacent readings.
+
+PyRth tests an independent model and a grid of positive correlations.
+The correlated model decays as :math:`\rho^{|i-j|}` in sample order.
+On sufficiently irregular grids it also tests decay with log-time
+distance divided by the median gap. It tries either constant noise
+amplitude or an amplitude that changes exponentially across the trace
+in log time. For each candidate, factor the contrast covariance at unit
+global amplitude as :math:`LL^T`. Solve :math:`Lv=Cy`. The squared
+length of :math:`v` would follow a chi-squared law under the candidate
+Gaussian model at unit amplitude. Dividing the median squared length
+over blocks by the approximate median of that law estimates the global
+variance scale. PyRth gives this scale a floor of one fifth of the
+independent-noise standard deviation, squared.
+
+How does the method choose between two plausible noise models? For a
+block with :math:`d` contrasts, let :math:`r=\|v\|^2` and call the
+estimated variance :math:`s^2`. PyRth averages the following cost over
+the blocks:
+
+.. math::
+
+   d\ln s^2+2\sum_i\ln L_{ii}
+   +(d+7)\ln\!\left(1+\frac{r}{7s^2}\right).
+
+The first two terms charge for the overall size and shape of the
+candidate covariance. The last charges for the unexplained contrast.
+A very large contrast increases this cost only logarithmically, so a
+single outlying block has less influence on the choice. PyRth adds a
+penalty for each extra feature (correlation, varying amplitude or
+time-based spacing) and chooses the smallest total. If the constant,
+independent model wins, it uses the original independent-noise scale.
+
+The resulting covariance enters the risk calculation through products
+such as :math:`\Sigma a`. How can PyRth compute one without storing all
+pairs of samples? For unit noise amplitude and constant spacing, consider
+three weights :math:`a_1,a_2,a_3`. At sample 2 the left-to-right sum is
+:math:`a_2+\rho a_1`, and the right-to-left sum is :math:`a_2+\rho a_3`.
+Both sums include :math:`a_2`. Subtracting it once gives
+:math:`\rho a_1+a_2+\rho a_3`, exactly row 2 of the covariance product.
+For longer traces each pass carries the previous sum forward by one
+correlation factor. With irregular log-time spacing the factor can vary
+at each gap. With varying noise amplitude, PyRth scales the weights
+before the passes and the result afterwards. The local polynomial fits
+retain their original tricube weights.
+
+Turning local slopes into a step curve
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 At each query, call the estimated risks of candidate :math:`j` for the
 level and slope :math:`L_j` and :math:`G_j`. The method assigns cost
@@ -345,15 +434,46 @@ level and slope :math:`L_j` and :math:`G_j`. The method assigns cost
 
 Two candidates with equal costs get equal weights. If one costs an extra
 :math:`T\ln 2` it receives half the weight of the better candidate. The
-same :math:`p_j` multiply the candidates' levels and slopes. A
-shape-preserving cubic interpolant joins the blended slopes. Integrating
-gives a level curve. A smooth correction
-fitted to its level residuals is added to that curve and its derivative
-to the slope. With ``smooth_derivative_endpoints=True``, the difference
-between a smoothed slope and the original is tapered to zero towards the
-interior and integrated from the join. This keeps the level and slope
-consistent at the join. Bayesian inversion receives the nonnegative part
-of the slope on its padded uniform grid.
+same :math:`p_j` multiply the candidates' levels and slopes.
+
+A shape-preserving cubic interpolant usually joins the blended slopes.
+If there is a large gap between measurements, PyRth skips the queries
+inside it and limits the slopes at its sides. On the gap, it uses a
+quadratic in the fractional distance :math:`v\in[0,1]` across the gap.
+For slopes :math:`g_\ell,g_r` at its sides and the secant :math:`s`
+between the corresponding levels, the quadratic is
+
+.. math::
+
+   (1-v)g_\ell+vg_r+6\left(s-\frac{g_\ell+g_r}{2}\right)v(1-v).
+
+The last term vanishes at both ends. Since
+:math:`\int_0^1 v(1-v)\,dv=1/6`, the average slope is :math:`s` and
+the integrated rise spans the difference between the two levels. For
+end slopes of 0.1 and 0.3 K/W per log unit and a rise of 0.4 K/W across
+one log unit, the slope at the midpoint is 0.5. This bridge allocates
+the rise across a region with no samples.
+
+Let :math:`F(x)` be the integral of the resulting slope, taken from the
+first query. Compute the mean residual :math:`b=\overline{y-F(x)}`
+at the observed samples, then fit a smoothing spline :math:`r(x)` to
+the residuals after subtracting that mean. The returned level and slope
+are :math:`F(x)+b+r(x)` and :math:`F'(x)+r'(x)`. Applying the
+derivative of the correction keeps the returned slope equal to the
+derivative of the returned level.
+
+With ``smooth_derivative_endpoints=True``, PyRth takes the difference
+between a Gaussian-smoothed slope and the original. It applies the
+untapered correction at each end and tapers it to zero with a half cosine
+at the join to the interior. Each join is 1.15 natural-log time units from
+the end, or 49% of the observed span on shorter traces. If the interpolated
+slope correction is :math:`d(x)` and the join is at :math:`x_j`, add
+:math:`d(x)` to the slope and :math:`\int_{x_j}^x d(u)\,du` to the
+level on that side.
+Both corrections reach zero at the join. The local smoother returned
+by ``predict_step(..., native=True)`` retains the signed slope.
+Bayesian inversion receives the nonnegative part on a zero-padded
+uniform log-time grid.
 
 .. _monotone_spline_fit:
 
@@ -466,7 +586,8 @@ How the automatic ridge penalty performed on known networks
 On 64 synthetic reference networks, the benchmark compared the default with
 fixed penalties of 0.002 and 0.006 across two time grids and four noise
 levels (512 paired inputs). All three methods used the same positive Foster
-fit and Lanczos converter. The :download:`grid and noise summary
+fit and Lanczos converter. See :ref:`synthetic_step_scores` for the reference
+networks, finite spectral interval and treatment of missing ladder coverage. The :download:`grid and noise summary
 <../../../benchmarks/standard_step/results/ridge_default/summary.csv>` reports
 structure and spectrum errors, and the :download:`paired comparisons
 <../../../benchmarks/standard_step/results/ridge_default/paired-effects.csv>`
