@@ -25,15 +25,12 @@ html_static_path = ["_static"]
 html_css_files = [
     "css/custom.css",
 ]
-html_js_files = [
-    "js/right-toc.js",
-]
 
 # These paths are either relative to html_static_path
 # or fully qualified paths (eg. https://...)
 html_theme_options = {
     "navigation_depth": 4,
-    "collapse_navigation": False,
+    "collapse_navigation": True,
     "sticky_navigation": True,
 }
 

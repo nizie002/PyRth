@@ -35,6 +35,24 @@ By participating in this project, you agree to abide by our code of conduct: be 
 
 ## Documentation Guidelines
 
+### Read the docs locally
+
+From the repository root, use a Python environment with the documentation
+dependencies installed. Build the HTML, then serve that directory on your
+own computer:
+
+```bash
+python -m pip install -e '.[docs]'
+python -m sphinx -b html docs docs/_build/html
+python -m http.server 8765 --bind 127.0.0.1 --directory docs/_build/html
+```
+
+Open [the theory guide](http://127.0.0.1:8765/theory.html) in your browser.
+With WSL, run the commands in your Linux terminal and open the same address
+in your Windows browser. After editing a page, rerun the Sphinx command and
+refresh the browser. Press Ctrl+C in the server terminal to stop the preview.
+The HTML uses MathJax from a CDN to typeset equations.
+
 ### Code Documentation
 
 - Use docstrings for functions, classes, and methods
