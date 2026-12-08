@@ -58,6 +58,18 @@ Use the same six families, 8,000 native log-time samples, scoring and plots in e
 
 Balance lumped ladders, weak interfaces, graded ladders, distributed lines, single fast modes and close fast pairs. Reuse the scratch runner under `research-milestones/middle-development` and the matching design lock when applicable. Keep seed groups separate between tiers. Include fitting, conversion, scoring and figures in the time budget. Freeze the final methods, settings and fresh seeds at the end of research. Report the actual noise grid and achieved coverage when citing earlier results.
 
+### Example attachment for every tier review
+
+Whenever a 1-minute, 15-minute or 2-hour benchmark is used, include a downloadable example-case attachment with the review. Draw its cases from that run's scored inputs. Keep the aggregate score and failure tables alongside it.
+
+| Tier | Cases for the attachment |
+| --- | --- |
+| 1 minute | Show a fixed ordinary case as a visual smoke check. If a method fails or a clear regression appears, include that case too. |
+| 15 minutes | Show a fixed ordinary case plus informative gains and losses across families or noise levels, including the strongest counterexample to the recommendation when one occurs. |
+| 2 hours | Freeze the ordinary case IDs or selection rule and the rules for highlighting gains, regressions and failures before scoring. Apply them to the independent qualification run and retain the outcomes they select. |
+
+For each case, use the four panels above: Zth with noisy samples and clean truth, dZth/dln(t) with its analytic reference, the cumulative Foster spectrum and the cumulative Cauer structure. Overlay the methods being compared on the same realization and include physical truth for the synthetic tiers. Label the run/tier, family, reference, noise level, draw and reason for selection. Give the method settings or a reference to their lock, the matching score row (including m_S, m_R and signed total Rth error), and any missing output. Label previous-run examples as historical illustrations when included. Count generation of the review plots in the existing tier budget.
+
 ## Export & IO Patterns
 - CSV/figure generation flows through `IOManager.exporter_output`, which maps each `data_handlers` flag to a method on `transient_csv_exporter` / `transient_figure_exporter` / `transient_figures`.
 - Add new visualizations by registering a handler name in `IOManager.handlers` and implementing the corresponding exporter methods.
