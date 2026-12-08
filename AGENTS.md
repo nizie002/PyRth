@@ -21,6 +21,31 @@
 - High-precision conversions reside in `transient_mpfr_utils` (Foster/Lanczos math); reuse helpers instead of rolling new MPFR loops.
 - `utils/transient_utils.py` covers conversions (volt→temp, temp→Zth), extrapolation, Gaussian fitting, iterator helpers, and the global `numba_preloader`—import lazily to keep CLI latency low.
 
+## Evaluating standard-step identification methods
+
+The main research question is how accurately a method recovers the full-resolution Cauer structure and total thermal resistance from supplied thermal impedance. A study of impedance fitting or differentiation has its own outcome. Report which methods perform best for each quantity and in which regimes.
+
+### Inputs and fair comparisons
+
+- Start with the full noisy, log-sampled step. Fit the supplied Zth levels at their original timestamps with the physical zero at the step origin. For the secondary early-cut case, mask only a realistic electrical switching interval and preserve the original clock and retained levels. Treat a record ending at five times the slowest time constant as a separate duration study. Linear and gapped sampling are outside this comparison.
+- Give competing methods the same structures, noise realizations, observations and output queries, including the actual endpoints. Tune on independent development data. Any per-trace choice must use information available to a real caller.
+- Include zero-at-origin adaptive passive ridge and tuned, repaired LOWESS/SURE + Bayesian inversion as end-to-end references. Document the ridge penalty and weighting, LOWESS support and SURE noise settings, Bayesian update count, and Foster-to-Cauer converter as applicable. A LOWESS support chosen by simply halving a default is not a tuned reference.
+- When investigating a derivative change, use the same downstream inverse and converter. When investigating Bayesian updates after ridge, compare the same ridge fit before and after the updates and include the added runtime. Compare complete pipelines when grading the final structure.
+- Distinguish native measurements, requested log-time or Foster grid size, retained Foster poles and Cauer rungs. For dense resolution studies, keep the 8,000 native measurements fixed while varying grid resolution, including 1,000 and 4,000. For an adaptive method, show which settings it actually selected by regime and noise level.
+
+### Scores and evidence
+
+- On known physical references, report published structure error (m_S), signed and absolute total Rth error, and cumulative Foster spectrum error (m_R). State the integration domain, interpolation, normalization if any, and whether a score describes individual fits or a median curve. A recovered curve can score well over the resistance interval it covers and still end at the wrong total. Report coverage and count failed or invalid outputs. [Metric definitions](docs/theory/optimization_techniques.rst)
+- Score Zth and its log-time derivative, dZth/dln(t), separately against clean truth. Inspect endpoint oscillations, weak peaks and Cauer interfaces. On the 84 canonical measured folds, report held Zth prediction error, runtime, fit availability and Cauer curves by device. Measured traces supply no derivative, spectrum or structure ground truth.
+- State the number of distinct physical curves, noise levels and independent draws per fixed curve and level. The earlier high-depth noise study used 2,000 draws per curve and nonzero level as its scientific target. Report the depth actually achieved. For uncertainty across structures, keep paired draws within their physical reference. Group measured folds by device.
+- Label supplementary scores and diagnostics. The 5-90% truth-defined resistance interval, missing-coverage penalty, 0.10 superiority margin and +0.05 routine-log guardrail belong to the structure protocol that defined them. Keep that fixed-domain loss distinct from published m_S. Exact-derivative, exact-pole and converter checks help identify the source of error.
+
+### Figures and final qualification
+
+- Plot m_S and m_R versus noise separately for published Structures 1-3, with total Rth error alongside. For broader synthetic sets, show results by family and noise. Plot end-to-end runtime versus structure accuracy so methods can be compared at matched m_S.
+- For the same noisy realization, show Zth and its log-time derivative side by side, plus the cumulative Foster spectrum versus time constant and the cumulative Cauer capacitance versus resistance. Overlay the noisy input where applicable, the clean response, the true spectrum and the physical Cauer curve. Use consistent method colors across panels. Add a short caption below each figure defining the input, fit and settings for each approach.
+- Reserve the two-hour benchmark for final qualification after the research is finished. Freeze methods, settings, scoring rules and independent qualification cases before inspecting results. The runtime target covers the final run through verified scores and plots. Research and tuning use separate development cases.
+
 ## Export & IO Patterns
 - CSV/figure generation flows through `IOManager.exporter_output`, which maps each `data_handlers` flag to a method on `transient_csv_exporter` / `transient_figure_exporter` / `transient_figures`.
 - Add new visualizations by registering a handler name in `IOManager.handlers` and implementing the corresponding exporter methods.
