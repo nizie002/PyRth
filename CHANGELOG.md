@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve the reference ridge level policy when bootstrapping converted temperature or voltage data.
 - DOI badge link in README.md now points to the latest identifier
 - Corrected LaTeX formatting in y-axis label of DiffStrucFigure
 - Added missing scikit-learn dependency in pyproject.toml

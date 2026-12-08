@@ -235,7 +235,8 @@ class _Bootstrap(NamedTuple):
 
 def _bootstrap_reference(
     repetitions: int, read_parameters: ReadParameters,
-    evaluate: ReadModel, project: ProjectReplica, project_measured: ProjectMeasuredBootstrap | None,
+    evaluate: ReadModel, evaluate_replica: Callable[[bool], StructureFunction],
+    project: ProjectReplica, project_measured: ProjectMeasuredBootstrap | None,
     theory: ReadModel, summarize: StructureIntervals,
 ) -> _Bootstrap:
     measured = None
@@ -285,7 +286,16 @@ def _bootstrap_reference(
                 else parameters["ridge_observability_weighted"]
             ),
         }
-    return _Bootstrap(reference, width, rng, measured, repetitions, read_parameters, evaluate, project, summarize, step_options)
+    source = getattr(reference, "_identification_workspace", reference)
+    profile_ridge_level = (
+        measured is not None
+        and getattr(source, "selected_deconv_mode", None) == "ridge"
+        and source.input_mode != "impedance"
+    )
+    return _Bootstrap(
+        reference, width, rng, measured, repetitions, read_parameters,
+        lambda: evaluate_replica(profile_ridge_level), project, summarize, step_options,
+    )
 
 
 def _draw_replica(run: _Bootstrap, index: int) -> tuple[_Bootstrap, RealArray]:

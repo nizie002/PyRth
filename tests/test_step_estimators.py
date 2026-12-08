@@ -63,6 +63,29 @@ def test_temperature_ridge_measurement_level_stays_out_of_physical_ladder():
     assert fits[1].step_offset - fits[0].step_offset == pytest.approx(.75)
 
 
+def test_measured_temperature_bootstrap_preserves_ridge_level_policy():
+    time = np.geomspace(.008, 2., 120)
+    clean = -np.expm1(-time[:, None] / [.02, .25]) @ [.6, 1.4]
+    measured = clean + .75 + .001 * np.cos(np.log(time) * 32.)
+    temperature = np.column_stack((np.r_[0., time], np.r_[25., 25. + measured]))
+    evaluation = Evaluation()
+    result = evaluation.bootstrap_module({
+        "data": temperature, "input_mode": "temp", "extrapolate": False,
+        "data_cut_lower": 1, "temp_0_avg_range": (0, 1),
+        "power_step": 1., "is_heating": True, "deconv_mode": "ridge", "ridge_penalty": .002,
+        "evaluation_type": "bootstrap_standard", "bootstrap_mode": "from_data",
+        "repetitions": 2, "random_seed": 323,
+    })
+
+    assert result.step_offset == pytest.approx(.75, abs=.02)
+    np.testing.assert_allclose(result.boot_results_sum_timeconst[:, -1], 2., atol=.02)
+    assert evaluation.parameters["input_mode"] == "impedance"
+    supplied = evaluation.standard_module({"data": np.column_stack((time, clean + .75)),
+                                           "normalize_impedance_to_previous": False})
+    assert supplied.step_offset == 0.
+    assert sum(supplied.therm_resist_fost) == pytest.approx(2.75, abs=.02)
+
+
 def test_zero_trace_can_be_predicted_without_a_passive_branch():
     t, _ = trace()
     model = Evaluation().standard_module({"data": np.column_stack((t, np.zeros_like(t))),

@@ -144,6 +144,7 @@ class Evaluation:
     """
 
     _estimators: ClassVar[Mapping[str, "EstimatorStrategy"]] = DEFAULT_ESTIMATORS
+    _profile_bootstrap_ridge_level: bool = False
 
     def __init__(self):
         # type: () -> None
@@ -269,6 +270,7 @@ class Evaluation:
         # type: () -> StructureFunction
 
         module: StructureFunction = StructureFunction(self.parameters)
+        module._profile_bootstrap_ridge_level = self._profile_bootstrap_ridge_level
         self._init_perf_monitor(module)
 
         if not hasattr(module, "label"):
@@ -435,8 +437,18 @@ class Evaluation:
                 f"Invalid evaluation_type specified {self.parameters['evaluation_type']}. Must be 'bootstrap_standard' or 'bootstrap_optimization'."
             )
 
+        evaluate = strategy.bind(self)
+
+        def evaluate_replica(profile_ridge_level: bool) -> StructureFunction:
+            previous = self._profile_bootstrap_ridge_level
+            self._profile_bootstrap_ridge_level = profile_ridge_level
+            try:
+                return evaluate()
+            finally:
+                self._profile_bootstrap_ridge_level = previous
+
         return Execution.run(
-            BOOTSTRAP, repetitions, lambda: self.parameters, strategy.bind(self), strategy.replica,
+            BOOTSTRAP, repetitions, lambda: self.parameters, evaluate, evaluate_replica, strategy.replica,
             None if mode == "from_theo" else strategy.measured_bootstrap(self),
             lambda: self.theoretical_module(self.parameters), _bootstrap_structure_intervals,
         )

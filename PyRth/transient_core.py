@@ -124,6 +124,8 @@ class StructureFunction(dbase.StructureParameters):
         time_const_comparison: Array
         total_resist_diff: Array
 
+    _profile_bootstrap_ridge_level: bool = False
+
     def __init__(self, params: dbase.StructureParameters | Mapping[str, Any]):
         # type: (...) -> None
         """Copy/validate parameters and program the MPFR precision context.
@@ -574,7 +576,8 @@ class StructureFunction(dbase.StructureParameters):
         """Fit native measurements and publish an atomic Foster spectrum."""
         x, y = cast("Array", self.log_time), cast("Array", self.impedance)
         if mode == "ridge":
-            fit = ridge_fit(x, y, penalty, weighted, fit_offset=self.input_mode != "impedance")
+            profile_level = self.input_mode != "impedance" or self._profile_bootstrap_ridge_level
+            fit = ridge_fit(x, y, penalty, weighted, fit_offset=profile_level)
         else:
             fit = compact_fit(x, y, self.compact_order)
         self.step_offset = fit.offset

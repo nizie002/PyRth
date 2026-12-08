@@ -74,6 +74,9 @@ times and values. With a fitted measurement level on converted inputs,
 
 Bootstrap starts from measured data or a theoretical reference and refits the
 replicas. The automatic ridge penalty stays fixed across those replicas.
+Measured replicas retain the reference ridge level policy. A converted trace
+that fitted a constant continues to fit that constant in each replica.
+Replicas from theoretical impedance use zero impedance at the step origin.
 Measured bootstrap with ridge, compact Foster, covariance-aware LOWESS
 or monotone spline uses the standard deviation of the fitted residuals
 to draw independent Gaussian noise.
