@@ -46,6 +46,18 @@ The main research question is how accurately a method recovers the full-resoluti
 - For the same noisy realization, show Zth and its log-time derivative side by side, plus the cumulative Foster spectrum versus time constant and the cumulative Cauer capacitance versus resistance. Overlay the noisy input where applicable, the clean response, the true spectrum and the physical Cauer curve. Use consistent method colors across panels. Add a short caption below each figure defining the input, fit and settings for each approach.
 - Reserve the two-hour benchmark for final qualification after the research is finished. Freeze methods, settings, scoring rules and independent qualification cases before inspecting results. The runtime target covers the final run through verified scores and plots. Research and tuning use separate development cases.
 
+### Approved reusable synthetic benchmark tiers
+
+Use the same six families, 8,000 native log-time samples, scoring and plots in each tier. Pair all methods on the same full noisy steps. Include one clean control per structure and seven independent Gaussian noise levels. Their standard deviations are **0.05%, 0.10%, 0.20%, 0.50%, 1.00%, 1.60% and 3.20% of true total thermal resistance**. These approved levels supersede the earlier 0.025%-1.60% calibration grid.
+
+| Purpose | Wall time per method | Structures (per family) | Draws per structure per nonzero level | Fits per method |
+| --- | ---: | ---: | ---: | ---: |
+| Quick implementation check | 1 min | 12 (2) | 1 | 96 |
+| Method development | 15 min | 96 (16) | 3 | 2,112 |
+| Final qualification after research | 2 h | 240 (40) | 12 | 20,400 |
+
+Balance lumped ladders, weak interfaces, graded ladders, distributed lines, single fast modes and close fast pairs. Reuse the scratch runner under `research-milestones/middle-development` and the matching design lock when applicable. Keep seed groups separate between tiers. Include fitting, conversion, scoring and figures in the time budget. Freeze the final methods, settings and fresh seeds at the end of research. Report the actual noise grid and achieved coverage when citing earlier results.
+
 ## Export & IO Patterns
 - CSV/figure generation flows through `IOManager.exporter_output`, which maps each `data_handlers` flag to a method on `transient_csv_exporter` / `transient_figure_exporter` / `transient_figures`.
 - Add new visualizations by registering a handler name in `IOManager.handlers` and implementing the corresponding exporter methods.
