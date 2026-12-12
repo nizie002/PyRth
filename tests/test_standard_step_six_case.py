@@ -4,10 +4,11 @@ import numpy as np
 import pytest
 from threadpoolctl import threadpool_limits
 
-from benchmarks.standard_step.six_case import METHODS, fit_one, fit_physical_case, get_tier
+from benchmarks.standard_step.six_case import METHODS, fit_one, fit_physical_case, get_tier, method_options
 from benchmarks.standard_step.six_case_design import (
     FAMILIES, GENERATION_SEEDS, STRENGTHS_MKW, build_background, observation, observation_labels,
 )
+from benchmarks.standard_step.six_case_review import method_caption
 from benchmarks.standard_step.six_case_scores import (
     cauer_curve, fixed_structure_error, published_structure_error, score_pair,
 )
@@ -74,6 +75,14 @@ def test_common_scoring_uses_public_standard_step(background, method):
     assert row["m_s"] == pytest.approx(
         norm_structure(*cauer_curve(ordinary), *cauer_curve(fit)), abs=6e-5, rel=3e-4,
     )
+    if method in {"lowess_sure", "covariance_lowess", "monotone_spline"}:
+        assert row["selected_derivative_method"] == method
+        assert row["selected_deconv_mode"] == "bayesian"
+        assert row["bay_steps"] == 1_000
+        assert "1,000 Bayesian" in method_caption([row])
+    if method == "fourier":
+        assert row["selected_deconv_mode"] == "fourier" and row["sure_sigma"] > 0
+        assert row["bay_steps"] is None
     if method == "bounded_refit":
         assert fit.tau.max() <= ordinary.time[-1] * (1 + 1e-12)
 
@@ -106,3 +115,22 @@ def test_fixed_loss_charges_uncovered_resistance():
 def test_qualification_requires_fresh_seed():
     with pytest.raises(ValueError, match="fresh"):
         get_tier("qualification", GENERATION_SEEDS["development"], 20)
+
+
+def test_bayesian_iteration_count_is_locked_and_used(background):
+    assert get_tier("quick", None, None).bay_steps == 1_000
+    assert get_tier("development", None, None).bay_steps == 100_000
+    assert get_tier("qualification", 4173, 10).bay_steps == 100_000
+    with pytest.raises(ValueError, match="positive integer"):
+        get_tier("quick", None, None, 0)
+    tier = get_tier("quick", None, None, 7)
+    assert method_options("lowess_sure", tier.bay_steps)["bay_steps"] == 7
+    assert "bay_steps" not in method_options("ridge", tier.bay_steps)
+    ordinary = background[0][0]
+    with threadpool_limits(1):
+        _, [(row, fit)] = fit_physical_case((ordinary, tier.seed, 0, "lowess_sure"), bay_steps=7)
+        data = observation(ordinary, tier.seed, 0., 0)
+        longer = fit_one(data, "lowess_sure", bay_steps=70)
+    assert row["status"] == "ok" and row["bay_steps"] == 7
+    assert "7 Bayesian" in method_caption([row])
+    assert fit.tau.size != longer.therm_resist_fost.size or not np.allclose(fit.mass, longer.therm_resist_fost)

@@ -28,6 +28,19 @@ The reference is the analytical Foster sum. The check covers DC and
 each Foster ladder. All 99 measured cases met the :math:`10^{-10}`
 error target at their selected precision.
 
+The five methods compute the same driving-point impedance through
+different intermediate representations. :ref:`Lanczos <nid_lanczos>`
+uses orthogonal rotations on a square-root matrix pencil formed from the
+Foster poles and source weights. :ref:`Boor-Golub <nid_boor_golub>`
+forms weighted orthogonal polynomials directly from the poles and weights.
+:ref:`Polynomial long division <polynomial_long_division>` repeatedly
+extracts a shunt capacitance and a series resistance from the rational
+impedance. :ref:`Khatwani <nid_khatwani>` extracts an intermediate
+J-fraction from expansion coefficients at high frequency, while
+:ref:`Sobhy <nid_sobhy>` obtains the same fraction by alternating
+updates to two coefficient rows. Both turn the J-fraction into an
+alternating capacitance-resistance ladder.
+
 .. list-table:: Conversion at 250 log-time bins and 227-229 retained Foster poles
    :header-rows: 1
    :align: left
@@ -97,6 +110,51 @@ MPFR methods remain available through ``struc_method``. The ``precision``
 parameter defaults to 250 bits for those methods. Use the table to
 choose an initial precision for similar inputs and check the converted
 impedance against the Foster reference for the ladder in use.
+
+How scaling affects the conversion
+----------------------------------
+
+Multiply every resistance by :math:`a>0` and every capacitance by
+:math:`b>0`. Then each time constant scales by :math:`ab`. For a Foster
+network,
+
+.. math::
+
+   Z_{\mathrm{scaled}}(s)
+   = \sum_i \frac{a R_i}{1+sabR_iC_i}
+   = a Z(a b s).
+
+The same law holds for the Cauer ladder. Each shunt capacitance sees an
+admittance :math:`sbC_i`; each series path has :math:`a` times its
+original impedance evaluated at :math:`a b s`. Starting at the isothermal
+end and combining each pair proves the law for the full ladder. This
+gives a conversion check in physical units. Undo the two scale factors
+on the returned elements before comparing their values and impedance
+with the reference.
+
+A separate check used five known lumped elements, a sixteen-cell
+graded ladder and the first 24 modes of a uniform RC line. The Foster
+inputs for the two ladders came from the eigensystem of their heat-flow
+equations. Across six rescalings per input and all five methods, including
+resistance scales from :math:`2^{-250}` to :math:`2^{200}` and
+capacitance scales from :math:`2^{-475}` to :math:`2^{475}`, the largest relative complex
+impedance discrepancy was :math:`5.3\times10^{-15}` over DC and 401
+frequencies per conversion. The largest relative element error on the
+known ladders was :math:`2.6\times10^{-14}`. The four MPFR methods used
+4096 bits for this check.
+
+Exactly coincident poles are combined according to the arithmetic of
+the converter. In a separate two-pole example with a repeated branch,
+non-binary scaling made the two coincident time constants distinct in
+floating point. All five methods returned a third rung while the
+relative impedance discrepancy stayed below :math:`10^{-15}`. At an
+extreme capacitance scale, the MPFR methods can compute a coefficient
+outside the range of their float64 output. Lanczos may return a shorter
+ladder when its discarded resistance is within DC roundoff. Check the
+expected order and coefficient range when those quantities matter in
+addition to forward impedance. These checks start with retained Foster
+branches. Spectrum filtering before conversion still applies its own
+resistance cutoff.
 
 Differential structure functions
 --------------------------------

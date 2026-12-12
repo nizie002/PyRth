@@ -783,8 +783,9 @@ class StructureFunction(dbase.StructureParameters):
             self.imp_smooth_full = y_fit_unnormalized.flatten()
             self.pad_time_size = np.size(self.log_time_pad)
 
-            self.imp_deriv_interp, _ = utl.time_const_to_imp(
-                self.log_time_pad, a_hat
+            active = a_hat > 0.0
+            _, self.imp_deriv_interp = foster_response(
+                self.log_time_pad, self.log_time_pad[active], a_hat[active]
             )
             self._update_bz_curve()
 
@@ -806,19 +807,14 @@ class StructureFunction(dbase.StructureParameters):
 
     def fft_weight(self):
         # type: () -> None
-        """FFT of the weighting kernel with alignment to the derivative grid.
-
-        Rolls the analytical weight function so that zero time aligns with the
-        FFT origin; this keeps ``fft_idi`` and ``fft_wgt`` on the same frequency
-        grid before division and windowing.
-        """
+        """Transform the thermal kernel sampled at signed circular lags."""
         if TYPE_CHECKING:
-            self.log_time_pad = cast(Array, self.log_time_pad)
             self.log_time_delta = cast(float, self.log_time_delta)
             self.fft_freq = cast(Array, self.fft_freq)
-        null_index = np.searchsorted(self.log_time_pad, 0.0)
-
-        self.trans_weight = np.roll(utl.weight_z(self.log_time_pad), -null_index)
+        lags = np.arange(self.pad_time_size)
+        first_negative = (self.pad_time_size + 1) // 2
+        lags[first_negative:] -= self.pad_time_size
+        self.trans_weight = utl.weight_z(lags * self.log_time_delta)
         self.fft_wgt = fftpack.fft(self.trans_weight) * self.log_time_delta
         self.fft_wgt_freq = fftpack.fftfreq(self.pad_time_size, self.log_time_delta)
 
@@ -843,7 +839,9 @@ class StructureFunction(dbase.StructureParameters):
         self.current_filter = flt.give_current_filter(
             self.filter_name, self.fft_freq, self.filter_range, self.filter_parameter
         )
-        self.deconv_t = (self.fft_idi / self.fft_wgt) * self.current_filter
+        self.deconv_t = np.zeros_like(self.fft_idi)
+        np.divide(self.fft_idi, self.fft_wgt, out=self.deconv_t, where=self.current_filter != 0.0)
+        self.deconv_t *= self.current_filter
         self.time_spec = np.real(fftpack.ifft(self.deconv_t))
 
         self.time_spec *= self.log_time_delta

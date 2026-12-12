@@ -43,6 +43,7 @@ full-resolution structures, classical deconvolution and a small Foster
 network. It also covers input formats, parameter sweeps, bootstrap,
 optimization, prediction and exports.
 The [theory guide](docs/theory.rst) describes the estimators and converters.
+For the tested strengths and limitations of each route, see [Choosing a method by the quantity you need](docs/theory/method_evidence.rst).
 
 ## Reproducing the benchmark
 

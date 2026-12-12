@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 import ctypes
 from dataclasses import asdict, dataclass
+from functools import partial
 from hashlib import sha256
 from importlib import import_module
 from importlib.metadata import version
@@ -27,7 +28,7 @@ from .six_case_design import (
 )
 from .six_case_scores import CAP_LIMIT, PORT_TOLERANCE, score_fit, score_pair
 
-METHODS = ("bounded_refit", "ridge", "lowess_sure")
+DEFAULT_METHODS = ("bounded_refit", "ridge", "lowess_sure")
 METRICS = (
     "m_s", "m_r", "signed_r_error_percent", "absolute_r_error_percent",
     "fixed_cauer", "fixed_cauer_strict", "fixed_coverage",
@@ -41,11 +42,17 @@ COMMON = dict(
 SETTINGS = {
     "bounded_refit": dict(deconv_mode="bounded_refit", ridge_observability_weighted=False),
     "ridge": dict(deconv_mode="ridge", ridge_penalty=None, ridge_observability_weighted=False),
+    "fourier": dict(deconv_mode="fourier", derivative_method="lowess_sure", lowess_minimum_support=12,
+                    filter_name="hann", filter_range=.60),
+    "covariance_lowess": dict(deconv_mode="bayesian", derivative_method="covariance_lowess",
+                             smooth_derivative_endpoints=False, bay_solver="fft"),
+    "monotone_spline": dict(deconv_mode="bayesian", derivative_method="monotone_spline", bay_solver="fft"),
     "lowess_sure": dict(
-        deconv_mode="bayesian",
-        lowess_minimum_support=12, bay_steps=1000, bay_solver="fft",
+        deconv_mode="bayesian", derivative_method="lowess_sure",
+        lowess_minimum_support=12, bay_solver="fft",
     ),
 }
+METHODS = tuple(SETTINGS)
 NUMERICAL_ERRORS = (ValueError, ArithmeticError, RuntimeError, np.linalg.LinAlgError)
 
 
@@ -56,19 +63,24 @@ class Tier:
     backgrounds: int
     draws: int
     target_seconds: int
+    bay_steps: int
 
 
-def get_tier(name, seed, backgrounds):
+def get_tier(name, seed, backgrounds, bay_steps=None):
+    if bay_steps is None:
+        bay_steps = 1_000 if name == "quick" else 100_000
+    if type(bay_steps) is not int or bay_steps < 1:
+        raise ValueError("--bay-steps must be a positive integer.")
     if name == "qualification":
         if seed is None or seed < 0 or seed in GENERATION_SEEDS.values():
             raise ValueError("Qualification requires a fresh, explicit nonnegative --seed.")
         if backgrounds is None or backgrounds < 1:
             raise ValueError("Qualification requires a positive --backgrounds chosen before fitting.")
-        return Tier(name, seed, backgrounds, 12, 7200)
+        return Tier(name, seed, backgrounds, 12, 7200, bay_steps)
     if seed is not None or backgrounds is not None:
         raise ValueError("--seed and --backgrounds apply only to qualification.")
     blocks, draws, seconds = {"quick": (1, 1, 60), "development": (8, 3, 900)}[name]
-    return Tier(name, GENERATION_SEEDS[name], blocks, draws, seconds)
+    return Tier(name, GENERATION_SEEDS[name], blocks, draws, seconds, bay_steps)
 
 
 def truth_digest(case):
@@ -76,10 +88,17 @@ def truth_digest(case):
                         case.resistance, case.capacitance)
 
 
-def fit_one(data, method):
+def method_options(method, bay_steps):
+    options = SETTINGS[method].copy()
+    if options["deconv_mode"] == "bayesian":
+        options["bay_steps"] = bay_steps
+    return options
+
+
+def fit_one(data, method, bay_steps=1_000):
     """Call the public standard workflow using only the supplied thermal step."""
-    options = dict(COMMON, **SETTINGS[method])
-    if method == "lowess_sure":
+    options = dict(COMMON, **method_options(method, bay_steps))
+    if options.get("derivative_method") == "lowess_sure":
         time, impedance = data.T
         noise_proxy = select_ridge_penalty(np.log(time), impedance).noise_fraction
         spread = float(np.ptp(impedance))
@@ -87,15 +106,17 @@ def fit_one(data, method):
     return Evaluation().standard_module(dict(options, data=data))
 
 
-def fit_physical_case(job):
+def fit_physical_case(job, *, bay_steps=1_000):
     """Evaluate one distinct physical truth and its prespecified noisy observations."""
     case, seed, draws, method = job
+    options = method_options(method, bay_steps)
     results = []
     for noise, draw in observation_labels(draws):
         data = observation(case, seed, noise, draw)
         input_id = array_digest(data)
         row = dict(
             input_id=input_id, method=method, noise_percent=noise, draw=draw,
+            bay_steps=options.get("bay_steps"),
             status="failed", error="", fixed_cauer=MISSING, fixed_cauer_strict=MISSING,
             fixed_coverage=0., requested_log_time_size=COMMON["log_time_size"],
         )
@@ -103,7 +124,7 @@ def fit_physical_case(job):
         fit_start = perf_counter()
         score_start = None
         try:
-            run = fit_one(data, method)
+            run = fit_one(data, method, bay_steps)
             score_start = perf_counter()
             if not np.array_equal(run.time, case.time) or not np.array_equal(run.impedance, data[:, 1]):
                 raise AssertionError("The workflow changed the supplied timestamps or impedance.")
@@ -120,7 +141,7 @@ def fit_physical_case(job):
                 step_offset=run.step_offset,
                 ridge_penalty=run.ridge_penalty,
                 noise_proxy_fraction=run.step_selection.noise_fraction if run.step_selection else None,
-                sure_sigma=run.expected_var if method == "lowess_sure" else None,
+                sure_sigma=run.expected_var if options.get("derivative_method") == "lowess_sure" else None,
             )
             if run.step_offset != 0.:
                 raise AssertionError("The step workflow must preserve the physical zero.")
@@ -265,7 +286,7 @@ def output_json(path, data):
     path.write_text(json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="ascii")
 
 
-def run(out, tier, methods=METHODS, workers=3, *, prepare=False, required_lock=None):
+def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, required_lock=None):
     """Build the frozen roster, run all requested arms and inspect matched results."""
     start = perf_counter()
     if workers < 1:
@@ -304,7 +325,7 @@ def run(out, tier, methods=METHODS, workers=3, *, prepare=False, required_lock=N
         tier=asdict(tier), requested_methods=list(methods), workers=workers, threads_per_worker=1,
         native_samples=NATIVE_SAMPLES, noise_percent=list(NOISE_PERCENT),
         strengths_mkw=list(STRENGTHS_MKW), common_options=COMMON,
-        method_options={method: SETTINGS[method] for method in methods},
+        method_options={method: method_options(method, tier.bay_steps) for method in methods},
         sure_sigma_rule="native log-time interpolation residual MAD, multiplier 1, floor 1e-10 * range",
         published_capacitance_limit=CAP_LIMIT, converter_relative_tolerance=PORT_TOLERANCE,
         logical_fits_per_method=len(cases) * len(labels),
@@ -332,17 +353,18 @@ def run(out, tier, methods=METHODS, workers=3, *, prepare=False, required_lock=N
     if prepare:
         return lock
 
+    fit_case = partial(fit_physical_case, bay_steps=tier.bay_steps)
     by_case, timings = {}, {}
     for method in methods:
         clock = perf_counter()
         jobs = ((case, tier.seed, tier.draws, method) for case in unique_cases.values())
         if workers == 1:
             fit_worker_init()
-            for case_id, results in map(fit_physical_case, jobs):
+            for case_id, results in map(fit_case, jobs):
                 by_case[case_id, method] = results
         else:
             with ProcessPoolExecutor(max_workers=workers, initializer=fit_worker_init) as pool:
-                for case_id, results in pool.map(fit_physical_case, jobs):
+                for case_id, results in pool.map(fit_case, jobs):
                     by_case[case_id, method] = results
         unique_rows = [row for case in unique_cases.values() for row, _ in by_case[case.case_id, method]]
         fit_seconds = [row["fit_seconds"] for row in unique_rows]
@@ -399,14 +421,15 @@ def main():
     parser.add_argument("--tier", choices=("quick", "development", "qualification"), default="quick")
     parser.add_argument("--out", required=True, type=Path, help="New directory for all benchmark results.")
     parser.add_argument("--workers", type=int, default=3, help="One native library thread per worker.")
-    parser.add_argument("--methods", nargs="+", choices=METHODS, default=METHODS)
+    parser.add_argument("--methods", nargs="+", choices=METHODS, default=DEFAULT_METHODS)
+    parser.add_argument("--bay-steps", type=int, help="Bayesian updates (quick 1,000, other tiers 100,000).")
     parser.add_argument("--seed", type=int, help="Explicit independent qualification seed.")
     parser.add_argument("--backgrounds", type=int, help="Frozen qualification background count.")
     parser.add_argument("--prepare-only", action="store_true", help="Write the design lock without fitting.")
     parser.add_argument("--lock", type=Path, help="Verify a previously prepared design.json before scoring.")
     args = parser.parse_args()
     try:
-        tier = get_tier(args.tier, args.seed, args.backgrounds)
+        tier = get_tier(args.tier, args.seed, args.backgrounds, args.bay_steps)
         receipt = run(args.out, tier, tuple(args.methods), args.workers,
                       prepare=args.prepare_only, required_lock=args.lock)
         print(f"Wrote {args.tier} benchmark to {args.out}")

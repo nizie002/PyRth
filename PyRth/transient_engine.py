@@ -16,8 +16,10 @@ if os.environ.get("PYRTH_FFTW") != "0":
 
 logger = logging.getLogger("PyRthLogger")
 
-# At smaller grids the dense BLAS products can be faster than guarded FFTs.
+# Dense BLAS can beat SciPy FFT on small grids. The compiled loop crosses over earlier.
 _BAYESIAN_FFT_MIN_SIZE = 1536
+_BAYESIAN_FFTW_MIN_SIZE = 240
+_BAYESIAN_FFTW_MAX_SPAN = 80.0
 
 
 @njit(cache=True)
@@ -48,6 +50,22 @@ def polyfit(x, y, weights):
     intercept = weighted_mean_y - slope * weighted_mean_x
 
     return (slope, intercept)
+
+
+@njit(cache=True)
+def _lowess_center_index(log_time, query):
+    """Choose the right native center, allowing for an isolated one-ULP knot tie."""
+    right = np.searchsorted(log_time, query)
+    if 0 < right < log_time.size:
+        left_knot = log_time[right - 1]
+        right_knot = log_time[right]
+        if (
+            query == np.nextafter(left_knot, np.inf)
+            and query < np.nextafter(right_knot, -np.inf)
+        ):
+            right -= 1
+    # Anchor the earliest fits at the fourth sample, within the available trace.
+    return min(log_time.size - 1, max(right, 3))
 
 
 @njit(cache=True)
@@ -111,8 +129,7 @@ def derivative(
     imp_deriv_interp = np.zeros(padded_size)
 
     for grid_index, t_val in enumerate(log_time_interp):
-        # Anchor the earliest fits at the fourth sample, within the available trace.
-        index = min(sample_count - 1, max(np.searchsorted(log_time, t_val), 3))
+        index = _lowess_center_index(log_time, t_val)
         center_time = log_time[index]
         best_poly_val = 1e200
         best_diff_val = 1e200
@@ -395,7 +412,17 @@ def solve_bayesian(domain, observed, steps, solver="auto"):
     if np.any(observed < 0.0):
         raise ValueError("Bayesian deconvolution needs a nonnegative derivative.")
 
-    if solver == "fft" or (solver == "auto" and domain.size >= _BAYESIAN_FFT_MIN_SIZE):
+    use_fft = solver == "fft"
+    if solver == "auto":
+        # On very wide grids direct roundoff repairs can dominate FFTW runtime.
+        use_fft = domain.size >= _BAYESIAN_FFT_MIN_SIZE or (
+            _solve_fftw is not None
+            and domain.size >= _BAYESIAN_FFTW_MIN_SIZE
+            and domain[-1] <= domain[0] + _BAYESIAN_FFTW_MAX_SPAN
+            and isinstance(steps, (int, np.integer))
+            and steps > 0
+        )
+    if use_fft:
         spacing = _uniform_log_step(domain)
         if spacing is not None:
             logger.debug("Using the FFT Bayesian solver for %d bins", domain.size)

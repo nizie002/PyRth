@@ -85,8 +85,11 @@ Scoring the fit and the recovered change
   case has a scalar change in K/W.
 
 The runner compares ridge with a noise-selected penalty, bounded free-total
-refit and LOWESS/SURE with **1,000 Bayesian updates** on 250 requested
-log bins. It sets ``derivative_method="lowess_sure"`` and
+refit and LOWESS/SURE on 250 requested log bins. Quick runs use 1,000
+Bayesian updates for regression checks. Development and qualification use
+100,000 updates for structure comparisons. Set ``--bay-steps`` to compare a
+different fixed count on identical inputs. The design lock, fit rows and
+figure captions record the count. The Bayesian front end uses
 ``lowess_minimum_support=12``. It estimates the noise standard deviation
 from the native step with the :ref:`same noise estimate used by ridge
 <ridge_penalty_selection>` and passes it in K/W as ``expected_var``. All
@@ -129,6 +132,10 @@ percent. Median evaluation count on those 162 inputs was 45.
      - 1.617
      - 0.447
      - 0.032 percent
+   * - LOWESS/SURE and 1,000 Bayesian updates
+     - 3.284
+     - 1.012
+     - 0.421 percent
    * - LOWESS/SURE and 100,000 Bayesian updates
      - 2.933
      - 0.830
@@ -146,6 +153,19 @@ examples showing impedance, derivative, spectrum and Cauer structure.
 
    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.six_case \
        --tier quick --out output/six-case-quick
+
+To compare the three slope estimators with the same long Bayesian inversion,
+and Fourier with its Hann window at 0.60, select the arms explicitly:
+
+.. code-block:: bash
+
+   OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.six_case \
+       --tier quick --bay-steps 100000 --methods lowess_sure covariance_lowess monotone_spline fourier \
+       --out output/six-case-inverses
+
+The covariance and spline arms use their own native level fits. Both
+LOWESS/SURE arms receive the same estimated noise standard deviation.
+The Fourier arm uses its window in a single inverse transform.
 
 For development use ``--tier development``. Reserve ``--tier qualification``
 for the final frozen methods and fresh backgrounds. Choose a new seed and

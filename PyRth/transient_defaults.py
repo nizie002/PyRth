@@ -103,7 +103,7 @@ class EvalDefaults:
     )
     bay_solver: str = doc_field(
         default="auto",
-        doc='str: Bayesian solver backend. Options: "auto" (FFT for uniform padded grids of at least 1536 bins), "dense", or "fft" (requires uniform spacing).',
+        doc='str: Bayesian solver backend. Options: "auto" (FFT for uniform padded grids of at least 1536 bins, or with FFTW at least 240 bins spanning at most 80 natural-log units and a positive integer update count), "dense", or "fft" (requires uniform spacing).',
     )
     pad_factor_pre: float = doc_field(
         default=0.01,

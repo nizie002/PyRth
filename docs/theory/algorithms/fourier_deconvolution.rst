@@ -87,9 +87,10 @@ Division by :math:`W(\Phi)` therefore yields
    \frac{N(\Phi)}{W(\Phi)}.
 
 A small :math:`|W(\Phi)|` makes the last term large. PyRth applies a
-frequency-domain *window* to attenuate such components. A stronger cutoff
-suppresses more noise and can also remove detail needed to separate nearby
-time constants. The inverse Fourier transform gives the estimated resistance
+frequency-domain *window* to attenuate such components. Frequencies where
+the window is exactly zero contribute zero without division. A stronger
+cutoff suppresses more noise and can also remove detail needed to separate
+nearby time constants. The inverse Fourier transform gives the estimated resistance
 density on the log-time-constant axis. PyRth multiplies this density by
 the grid spacing :math:`\Delta z` to obtain the per-bin resistances in
 K/W stored in ``time_spec``. This filtered estimate can contain negative
@@ -104,33 +105,40 @@ Because the FFT assumes circular convolution, the sampled log-time slope is
 ``pad_factor_after`` (the defaults add about 1% at each end). Padding helps
 reduce wrap-around artefacts.
 
-Which kernel enters the division? On the padded log-time grid PyRth
-samples :math:`w_z(z)=\exp(z-e^z)`. It rolls this array so the first
-grid point at or above :math:`z=0` occupies slot zero, the slot for zero
-lag in a circular sum. If the grid lies entirely below zero, the roll is
-one complete turn. The transform is multiplied by the spacing
-:math:`\Delta z`. At zero Fourier frequency every phase equals one, so
-the divisor there is especially easy to check:
+The kernel depends on the difference between log time and the log of a time
+constant. PyRth samples it at signed circular lags on the padded grid.
+For five bins the lags are :math:`(0,1,2,-2,-1)` times :math:`\Delta z`.
+For six they are :math:`(0,1,2,-3,-2,-1)` times :math:`\Delta z`.
+The first slot is zero lag, and negative lags wrap to the end of the array.
+With :math:`N` bins, let :math:`\ell_k=k` for
+:math:`k<\lceil N/2\rceil` and :math:`\ell_k=k-N` for the
+remaining slots. The kernel transform at frequency index :math:`m` is
 
 .. math::
 
-   W(0)=\Delta z\sum_k w_z(z_k).
+   W_m=\Delta z\sum_{k=0}^{N-1}
+       w_z(\ell_k\,\Delta z)\,e^{-2\pi\mathrm{i}mk/N}.
 
-This is the *sampled* area of the kernel. Its ideal value of one follows
-by integrating over the whole log-time axis. For example, an unpadded
-grid starting at :math:`10^{-4}` s with 250 log-time samples spaced
-:math:`\Delta z=\ln(100)/250` apart ends one spacing short of
-:math:`10^{-2}` s. It covers only the early tail of this kernel.
-Its sampled area is about 0.00976. Before the frequency window is
-applied, division multiplies the zero-frequency component of the slope
-by about 102. For a noiseless 1 K/W branch with :math:`\tau=1` ms,
-the sampled slope area on this grid is 0.90562 K/W. With a Hann window
-of unit gain at zero frequency the raw Fourier bin sum is 92.79 K/W.
-Summing the bins reads out exactly that zero-frequency component.
-This large error already follows from the kernel sampling on this
-short window. Padding or changing the grid changes the sampled kernel.
-The :ref:`Bayesian FFT <bayesian_fft_update>` constructs its kernel
-from sample-to-bin *lag differences* and uses it for two products.
+At zero frequency every phase equals one, so
+:math:`W_0=\Delta z\sum_k w_z(\ell_k\,\Delta z)` is the sampled kernel
+area. The continuous area is one. Very short grids can omit part of the
+kernel even when sampled around zero lag. For example, take 250 bins
+spaced by :math:`\Delta z=\ln(100)/250`, starting at
+:math:`10^{-4}` s. A noiseless 1 K/W branch at :math:`\tau=1` ms
+has sampled slope area 0.90562 K/W. The kernel area on the signed lags is
+also 0.90562. A Hann window passes DC with unit gain, so the raw Fourier
+bin sum is 1 K/W for this centered branch. A branch near the time-window
+edge can lose a different fraction of its slope. The sampled kernel area
+alone cannot recover resistance outside the observation window.
+
+Multiplying measurement times and time constants by the same positive
+factor :math:`a` keeps each ratio :math:`t/\tau` fixed. The slope
+and the recovered spectrum translate by :math:`\ln a`, and the sampled
+kernel and recovered resistance stay the same. Earlier versions sampled
+the kernel on the absolute log-time grid. In the 250-bin example the
+earlier kernel area was 0.00976, giving a raw Fourier bin sum of 92.79 K/W.
+The :ref:`Bayesian FFT <bayesian_fft_update>` also uses differences,
+with a larger embedding to compute two finite matrix products.
 
 .. _nid_freq_windows:
 

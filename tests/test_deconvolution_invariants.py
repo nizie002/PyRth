@@ -9,6 +9,94 @@ from PyRth import Evaluation, transient_engine
 from PyRth.transient_core import StructureFunction
 
 
+def test_lowess_right_center_only_corrects_an_isolated_one_ulp_tie():
+    grid = np.arange(-8.0, 3.0)
+    knot = grid[4]
+    after = np.nextafter(knot, np.inf)
+    np.testing.assert_equal(transient_engine._lowess_center_index(grid, knot), 4)
+    np.testing.assert_equal(transient_engine._lowess_center_index(grid, after), 4)
+    np.testing.assert_equal(
+        transient_engine._lowess_center_index(grid, np.nextafter(after, np.inf)), 5
+    )
+
+    # Keep the right anchor for an exact next knot and a one-ULP midpoint.
+    grid[5] = np.nextafter(after, np.inf)
+    np.testing.assert_equal(transient_engine._lowess_center_index(grid, after), 5)
+    grid[5] = after
+    np.testing.assert_equal(transient_engine._lowess_center_index(grid, after), 5)
+
+
+@pytest.fixture
+def clock_scaling_trace():
+    time = np.geomspace(1e-6, 8.0, 513)
+    impedance = -np.expm1(-time[:, None] / [3e-4, 0.15]) @ [0.8, 1.4]
+    return time, impedance, 1e-4
+
+
+def test_lowess_slope_is_equivariant_at_a_native_knot(clock_scaling_trace):
+    time, impedance, scale = clock_scaling_trace
+    options = (250, 12, 0.09, 0.01, 0.01)
+    baseline = transient_engine.derivative(impedance, np.log(time), *options)
+    shifted = transient_engine.derivative(impedance, np.log(time * scale), *options)
+
+    np.testing.assert_allclose(shifted[1], baseline[1], rtol=0, atol=1e-13)
+
+
+@pytest.mark.parametrize("lags", [[0, 1, 2, -2, -1], [0, 1, 2, -3, -2, -1]])
+def test_fourier_kernel_samples_signed_circular_lags(lags):
+    module = StructureFunction({})
+    module.log_time_delta = 0.25
+    module.pad_time_size = len(lags)
+    module.log_time_pad = -11.0 + np.arange(len(lags)) * module.log_time_delta
+    module.imp_deriv_interp = np.ones(len(lags))
+    module.fft_signal()
+
+    module.fft_weight()
+
+    offsets = np.asarray(lags) * module.log_time_delta
+    expected = np.exp(offsets - np.exp(offsets))
+    np.testing.assert_allclose(module.trans_weight, expected, rtol=1e-14)
+    np.testing.assert_allclose(module.fft_wgt, np.fft.fft(expected) * module.log_time_delta,
+                               rtol=1e-13, atol=1e-15)
+
+
+@pytest.mark.parametrize("bins", [250, 251])
+@pytest.mark.parametrize("mode", ["bayesian", "fourier"])
+def test_default_derivative_standard_fit_is_equivariant_under_clock_scaling(
+    clock_scaling_trace, bins, mode
+):
+    time, impedance, scale = clock_scaling_trace
+    options = dict(deconv_mode=mode, filter_name="hann", filter_range=0.6,
+                   log_time_size=bins, struc_method="lanczos")
+    baseline = Evaluation().standard_module(dict(options, data=np.column_stack((time, impedance))))
+
+    shifted_time = time * scale
+    shifted = Evaluation().standard_module(
+        dict(options, data=np.column_stack((shifted_time, impedance)))
+    )
+
+    np.testing.assert_allclose(shifted.log_time_pad - np.log(scale), baseline.log_time_pad,
+                               rtol=0, atol=1e-13)
+    np.testing.assert_allclose(shifted.time_spec, baseline.time_spec, rtol=1e-8, atol=1e-12)
+    np.testing.assert_allclose(shifted.predict_step(shifted_time), baseline.predict_step(time),
+                               rtol=1e-8, atol=1e-12)
+    np.testing.assert_allclose(shifted.int_cau_res[-1], baseline.int_cau_res[-1], rtol=1e-12)
+
+
+def test_fourier_discarded_frequencies_cannot_poison_retained_bins():
+    module = StructureFunction({"filter_name": "rectangular", "filter_range": 0.0})
+    module.log_time_delta = 0.5
+    module.fft_freq = np.fft.fftfreq(4, module.log_time_delta)
+    module.fft_idi = np.array([4, 1, 1, 1], dtype=complex)
+    module.fft_wgt = np.array([2, 0, 0, 0], dtype=complex)
+
+    # The window passes only DC. A quotient at any other bin is irrelevant.
+    with np.errstate(divide="raise", invalid="raise"):
+        module.fft_time_spec()
+
+    np.testing.assert_array_equal(module.time_spec, np.full(4, 0.25))
+
+
 @pytest.mark.parametrize(("steps", "expected_mass"), [
     (1, [2 / 3, 4 / 3]),
     (2, [1 / 2, 3 / 2]),
@@ -87,6 +175,38 @@ def test_bayesian_auto_uses_dense_on_nonuniform_grids(monkeypatch):
     np.testing.assert_array_equal(actual, dense)
     with pytest.raises(ValueError, match="uniform log-time grid"):
         transient_engine.solve_bayesian(grid, observed, 3, "fft")
+
+
+@pytest.mark.parametrize(("bins", "span", "steps", "native_available", "tries_native"), [
+    (239, 40.0, 1, True, False),
+    (240, 40.0, 1, True, True),
+    (254, 80.0, 1000, True, True),
+    (254, 80.1, 1000, True, False),
+    (254, 40.0, 1000, False, False),
+    (254, 40.0, 3.5, True, False),
+    (254, 40.0, 0, True, False),
+])
+def test_bayesian_auto_dispatch_and_native_planning_fallback(
+    monkeypatch, bins, span, steps, native_available, tries_native
+):
+    grid = np.linspace(-span / 2, span / 2, bins)
+    observed = np.exp(grid + 3.0 - np.exp(grid + 3.0))
+    expected = transient_engine.solve_bayesian(grid, observed, steps, "dense")
+    attempts = []
+
+    def reject_plan(size, fft_size, iterations, *args):
+        attempts.append((size, iterations))
+        return False
+
+    monkeypatch.setattr(transient_engine, "_solve_fftw", reject_plan if native_available else None)
+    result = transient_engine.solve_bayesian(grid, observed, steps, "auto")
+
+    assert attempts == ([(bins, steps)] if tries_native else [])
+    if tries_native:
+        # A planning failure restarts with SciPy's guarded transform.
+        np.testing.assert_allclose(result, expected, rtol=1e-8, atol=1e-12)
+    else:
+        np.testing.assert_array_equal(result, expected)
 
 
 def test_bayesian_fft_recomputes_uncertain_products(monkeypatch):

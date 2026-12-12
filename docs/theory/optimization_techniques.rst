@@ -413,6 +413,54 @@ When optimization is used in bootstrap, fits returned with warnings still
 contribute to the aggregate. Check the warnings when interpreting the bands.
 
 
+An independent check on the forward calculation
+-------------------------------------------------
+
+A single section terminated at a fixed temperature has an independent
+solution as a sum of diffusion modes. After a unit heat-flow step, the
+steady temperature profile is :math:`R(1-\xi)`, where :math:`\xi` runs
+from zero at the source to one at the sink. Subtract the time-dependent
+temperature from this steady profile. The difference starts at the
+steady profile and decays with zero flux at the source and zero
+temperature at the sink. Its modes are :math:`\cos(u_n\xi)` with
+:math:`u_n=\pi(n+1/2)`: the derivative is zero at :math:`\xi=0` and the
+value is zero at :math:`\xi=1`. The decay time is :math:`RC/u_n^2`.
+Projecting :math:`1-\xi` onto each cosine gives :math:`2/u_n^2` because
+the projection integral is :math:`1/u_n^2` and the squared cosine
+integrates to :math:`1/2`. At the source every cosine is one. With
+:math:`x=t/(RC)`, the resulting step and log-time slope are
+
+.. math::
+
+   Z_\mathrm{step}(t) &= R\left(1-\sum_{n=0}^\infty
+                                  \frac{2}{u_n^2}e^{-u_n^2 x}\right),\\
+   \frac{dZ_\mathrm{step}}{d\ln t}(t) &= 2Rx\sum_{n=0}^\infty e^{-u_n^2 x}.
+
+At very early times the semi-infinite square-root solution above
+avoids subtracting two nearly equal step terms. Near steady state
+the slowest mode gives an exponentially decaying derivative.
+
+For a section with :math:`R=2` K/W and :math:`C=3` J/K, a forward check
+used 801 logarithmically spaced times from :math:`10^{-8}RC` to
+:math:`100RC`. The 16-node Talbot calculation differed from the
+independent reference by at most :math:`3.8\times10^{-11}` K/W in the
+step and :math:`2.9\times10^{-9}` K/W in its log-time slope. The
+tilted-spectrum reconstruction on the same interval, with the
+30,000-point, 0.5-degree settings, differed by up to
+:math:`9.8\times10^{-3}` K/W and :math:`4.6\times10^{-3}` K/W,
+respectively. This compares forward calculations with the section
+parameters held fixed. The difference can affect a fit, where the
+optimizer is free to change the section values.
+
+A lumped Cauer element puts :math:`C_i` at a single node. Its impedance
+recursion is :math:`Z_i=1/(sC_i+1/(R_i+Z_{i+1}))`, starting from
+:math:`Z_{n+1}=0`. It also adds the resistances at DC. At early times
+its first capacitance gives a step proportional to :math:`t`,
+while a uniform distributed section gives a step proportional to
+:math:`\sqrt{t}`. The distributed optimizer consequently fits a
+different physical model from a direct fit of lumped Cauer elements.
+
+
 .. _bootstrap_uncertainty:
 
 .. _bootstrap-variability:

@@ -18,6 +18,9 @@ STYLES = {
     "ridge": ("Adaptive ridge", "#2467a0", "--", "o"),
     "bounded_refit": ("Bounded free-total refit", "#bd5610", "-", "^"),
     "lowess_sure": ("LOWESS/SURE + Bayesian", "#16755a", "-.", "s"),
+    "covariance_lowess": ("Covariance LOWESS + Bayesian", "#7355a6", ":", "D"),
+    "monotone_spline": ("Monotone spline + Bayesian", "#846100", "--", "v"),
+    "fourier": ("LOWESS/SURE + Hann", "#325359", "-", "X"),
 }
 METRICS = (
     ("m_s", "Cumulative Cauer error", r"$m_S$ (K/W)"),
@@ -26,10 +29,28 @@ METRICS = (
     ("signed_r_error_percent", "Signed total resistance error", "Signed error (%)"),
     ("fit_seconds", "Fit and conversion time", "Median seconds per trace"),
 )
-CAPTION = ("Adaptive ridge fits positive Foster masses to the supplied step. "
-           "Bounded refit adjusts the occupied bands and total resistance, with all poles at or below the final time.\n"
-           "LOWESS/SURE uses at least 12 samples per local fit and inverts the estimated slope with 1,000 Bayesian updates. "
-           "All three methods convert the fitted network with Lanczos.")
+
+
+def method_caption(rows):
+    methods = {r["method"] for r in rows}
+    notes = []
+    if "ridge" in methods:
+        notes.append("Ridge fits nonnegative Foster resistances to the supplied step.")
+    if "bounded_refit" in methods:
+        notes.append("Bounded refit moves occupied bands and refits total R with poles up to the final time.")
+    if methods & {"lowess_sure", "fourier"}:
+        notes.append("LOWESS/SURE selects a local span with at least 12 samples per fit.")
+    if "covariance_lowess" in methods:
+        notes.append("Covariance LOWESS accounts for correlated noise in the local slope.")
+    if "monotone_spline" in methods:
+        notes.append("The monotone spline fits a nonnegative slope through its integral.")
+    if "fourier" in methods:
+        notes.append("Fourier inversion applies a Hann window with cutoff 0.60.")
+    steps = {r["bay_steps"] for r in rows if r["bay_steps"] is not None}
+    if steps:
+        count, = steps
+        notes.append(f"Slope inversion uses {count:,} Bayesian updates for the Bayesian methods.")
+    return "\n".join(notes) + " Converter: Lanczos."
 
 
 def _selected(tier, rows):
@@ -83,13 +104,13 @@ def _family_plots(out, rows, methods):
     with PdfPages(out / "family-noise.pdf") as pdf:
         for field, title, unit in METRICS:
             fig = Figure(figsize=(13, 8), layout="constrained")
-            grid = fig.add_gridspec(4, 3, height_ratios=(.22, 1, 1, .31))
+            grid = fig.add_gridspec(4, 3, height_ratios=(.38, 1, 1, .57))
             head = fig.add_subplot(grid[0, :])
             head.axis("off")
             head.text(0, .9, title, size=17, weight="bold", transform=head.transAxes)
             handles = [Line2D([], [], label=STYLES[m][0], color=STYLES[m][1],
                               ls=STYLES[m][2], marker=STYLES[m][3]) for m in methods]
-            head.legend(handles=handles, loc="lower left", ncol=len(methods), frameon=False)
+            head.legend(handles=handles, loc="lower left", ncol=min(3, len(methods)), frameon=False)
             for i, (family, label) in enumerate(FAMILY_TITLES.items()):
                 axis = fig.add_subplot(grid[i // 3 + 1, i % 3])
                 for method in methods:
@@ -112,7 +133,7 @@ def _family_plots(out, rows, methods):
             foot.axis("off")
             failed = sum(r["status"] == "failed" for r in rows)
             foot.text(0, .9, f"{len(rows):,} scored requests across methods, {failed} failed. "
-                      "Zero noise is the clean control. Undefined errors have no plotted value.\n" + CAPTION,
+                      "Zero noise is the clean control. Undefined errors have no plotted value.\n" + method_caption(rows),
                       fontsize=9, va="top", transform=foot.transAxes)
             pdf.savefig(fig)
 
@@ -168,8 +189,8 @@ def write_review(out, tier, rows, cases, observations, fits):
             matched = {r["method"]: r for r in rows if r["input_id"] == key}
             row = next(iter(matched.values()))
             physical = cases[row["case_id"]]
-            fig = Figure(figsize=(13, 8), layout="constrained")
-            grid = fig.add_gridspec(3, 2, height_ratios=(1, 1, .46))
+            fig = Figure(figsize=(13, 8 + .35 * len(methods)), layout="constrained")
+            grid = fig.add_gridspec(3, 2, height_ratios=(1, 1, .36 + .10 * len(methods)))
             axes = [fig.add_subplot(grid[i, j]) for i in range(2) for j in range(2)]
             obs = observations[key]
             axes[0].plot(obs[:, 0], obs[:, 1], ".", color=".70", markersize=1,
@@ -204,7 +225,7 @@ def write_review(out, tier, rows, cases, observations, fits):
                                     else "unavailable" for k in ("m_s","m_r","signed_r_error_percent"))
                 scores.append(f"{STYLES[method][0]}   {values}   ({result['status']})")
             foot.text(0, 1, "Per-fit scores: Cauer m_S (K/W) / Foster m_R (K/W) / signed total R error (%)\n"
-                      + "\n".join(scores) + "\n" + CAPTION
+                      + "\n".join(scores) + "\n" + method_caption(rows)
                       + "\nCauer display uses the reference capacitance range; the scores use the full prescribed domains.",
                       va="top", fontsize=9)
             pdf.savefig(fig)

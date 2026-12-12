@@ -18,6 +18,7 @@ From a power step to a model
 
    A worked example: the RC step, two branches and what two readings can identify <theory/thermal_step>
    Choosing an analysis route: direct step fits, slope-based inversion and model checks <theory/analysis_routes>
+   Method choices and research evidence for structure, slope and prediction <theory/method_evidence>
    Thermal impedance: calibration, log time, impulse response, spectra and temperature prediction <theory/nid_overview>
 
 Fitting the step and estimating its time scales

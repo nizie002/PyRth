@@ -298,12 +298,14 @@ This temporary FFT padding is separate from the log-time bins added by
 the derivative stage; it introduces no new observations.
 
 **Choosing a backend.** Set ``deconv_mode="bayesian"``. The default
-``bay_solver="auto"`` uses FFT at 1536 padded log-time bins and
-above when that grid is increasing and uniform to floating-point
-precision. Smaller or nonuniform grids use dense products. To compare the
-implementations on a uniform grid, set ``bay_solver="dense"`` or
-``bay_solver="fft"`` and keep the data, grid and ``bay_steps`` identical.
-They target the same finite update to floating-point accuracy.
+``bay_solver="auto"`` uses FFT on increasing uniform grids with at least
+1536 padded log-time bins. If the optional FFTW backend is available,
+the automatic cutoff is 240 padded bins when the grid spans at most
+80 natural-log units and the update count is a positive integer.
+Other grids use dense products. To compare the implementations on a
+uniform grid, set ``bay_solver="dense"`` or ``bay_solver="fft"`` and keep the
+data, grid and ``bay_steps`` identical. They target the same finite update
+to floating-point accuracy.
 
 **How the fast FFT implementation spends less time per update.** For a
 fixed grid, every iteration uses the same kernel and transform length.
@@ -317,9 +319,15 @@ executing the loop without calls back into Python.
 With a Linux CPython build that includes the optional extension and a
 system double-precision ``libfftw3.so.3``, ``bay_solver="fft"`` uses
 this path. Otherwise PyRth uses its SciPy FFT implementation.
-Set ``PYRTH_FFTW=0`` before importing PyRth to select SciPy explicitly,
-or before building to omit the extension. The automatic grid-size rule
-above applies to either implementation.
+If FFTW cannot prepare its plans, PyRth falls back to SciPy.
+Set ``PYRTH_FFTW=0`` before importing PyRth to use the 1536-bin auto cutoff
+and the SciPy backend for FFT, or before building to omit the extension.
+On a warmed Intel Core i5-12600K, FFTW was faster than dense near 250 bins
+from 1 through 100,000 updates on a representative log-time slope.
+Near 250 bins, the SciPy crossover depended on grid length and update
+count. Very wide grids can spend much of each FFT update recomputing
+small projections directly, which motivates the span limit below
+1536 bins.
 
 For example, the matched development study used the same 254 padded bins
 and derivative at 100,000 and 500,000 iterations. The later checkpoint

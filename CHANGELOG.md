@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use 100,000 Bayesian updates in the development and qualification structure comparisons. Quick runs use 1,000. The benchmark accepts `--bay-steps` and records the count in fit rows, figures and the design lock.
+- Select native FFTW automatically on supported mid-sized uniform Bayesian grids, including the usual 250-bin case.
 - Standard evaluation defaults to `deconv_mode="ridge"`. With `ridge_penalty=None`, the fit selects 0.002 or 0.006 from the input noise. A positive numeric penalty fixes its value. `ridge_observability_weighted=True` applies branch weights independently of penalty selection.
 - LOWESS/SURE is the automatic derivative estimator for Bayesian deconvolution, Fourier deconvolution and Bayesian-weighted LASSO. Select it explicitly with `derivative_method="lowess_sure"`. The local support defaults to 12 samples, and `expected_var` takes the noise standard deviation in impedance units. Bayesian inversion selects its backend automatically.
 - Rename Bayesian-weighted LASSO to `deconv_mode="adaptive_lasso"`.
@@ -28,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve the LOWESS fit center when a log-time query rounds one floating-point step past an isolated native knot.
+- Sample the Fourier deconvolution kernel at signed log-time lags so a common rescaling of the physical clock preserves the recovered resistance.
+- Compute the plain LASSO log-time derivative directly from its fitted Foster branches, including the response endpoints.
 - Preserve Lanczos impedance for widely separated time constants and remove the fixed capacitance cutoff.
 - Combine repeated Foster poles before polynomial conversion to avoid spurious Cauer rungs.
 - Compare bootstrap spectra using the pointwise median of the cumulative resistance across runs.

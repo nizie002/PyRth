@@ -72,8 +72,13 @@ See :ref:`step_estimators` for the other ways to obtain the slope.
    first reading at or after :math:`z_*-L` and includes the first
    reading at or after :math:`z_*+L` when available. It can extend to
    meet the minimum sample count or shift at either end of the record.
-   The center is the first reading at or after the query, with the
-   fourth reading as the earliest possible center. The adjusted frame
+   The center is normally the first reading at or after the query, with
+   the fourth reading as the earliest possible center. A query one
+   floating-point step above a native log time uses that reading as its
+   center if it is more than one step below the next native log time.
+   This handles rounding when a grid point coincides with a measured
+   time and keeps the right-side rule between very close readings.
+   The fit still evaluates at the original query. The adjusted frame
    includes that reading. The line is evaluated at :math:`z_*`.
    Let :math:`\Delta z` be the distance from
    a sample to the center reading and :math:`B` the largest such distance
