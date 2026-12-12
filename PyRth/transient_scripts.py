@@ -141,13 +141,11 @@ def _bootstrap_structure_intervals(grid, resistances, capacitances):
 
 
 class Evaluation:
-    """User-facing class for running thermal transient evaluations.
+    """Analyze thermal steps and save related results together.
 
-    The class owns the shared parameter dictionary, tracks generated modules,
-    and offers convenience methods (``standard_module``, ``bootstrap_module``
-    …) that apply the appropriate defaults before delegating to
-    ``StructureFunction``.  It also centralizes exporter wiring so each module
-    can materialize CSV/figure outputs consistently.
+    Start with one call to ``standard_module``. Keep its return value to
+    inspect the fitted network. Call ``save_as_csv`` or ``save_figures``
+    on this evaluation to export results. Settings persist between calls.
     """
 
     _estimators: ClassVar[Mapping[str, "EstimatorStrategy"]] = DEFAULT_ESTIMATORS
@@ -249,8 +247,24 @@ class Evaluation:
     def standard_module(self, parameters):
         # type: (dict[str, object]) -> StructureFunction
         """
-        Standard module for evaluation of the impedance function.
-        This method compiles the necessary parameters and initializes the structure function based on validation and requirements.
+        Fit one thermal step and return its equivalent network.
+
+        Parameters
+        ----------
+        parameters : dict
+            For a supplied impedance, set ``input_mode="impedance"`` and give
+            ``data`` with columns for elapsed seconds and impedance in K/W.
+            Use positive, increasing times. Choose a distinct ``label`` for
+            each run in the same evaluation.
+
+        Returns
+        -------
+        StructureFunction
+            With the standard settings, ``predict_step(times)`` gives the
+            fitted impedance and its slope against natural log time.
+            Read ``int_cau_res`` and ``int_cau_cap`` together for the
+            cumulative structure function. A run with ``only_make_z=True``
+            stops after preparing the input.
         """
 
         if not isinstance(parameters, dict):
@@ -334,8 +348,16 @@ class Evaluation:
 
     def standard_module_set(self, parameters):
         # type: (dict[str, object]) -> list[StructureFunction]
-        """
-        Standard module set for evaluation of the impedance function. This method is used to evaluate multiple impedance approximations using different parameters.
+        """Fit several variants of one analysis and return the results in order.
+
+        Supply a base ``label``, an ``evaluation_type`` and a list of setting
+        names in ``iterable_keywords``. Give each named setting a list of
+        values of the same length. PyRth takes the first value of every
+        list for the first fit, the second value for the next fit and so on.
+
+        For example, to compare two penalties, add
+        ``evaluation_type="standard"``, ``iterable_keywords=["ridge_penalty"]``
+        and ``ridge_penalty=[0.002, 0.006]`` to a labelled step's settings.
         """
 
         if not isinstance(parameters, dict):
@@ -409,10 +431,14 @@ class Evaluation:
 
     def bootstrap_module(self, parameters: Dict):  # type: ignore[type-arg]
         # type: (...) -> StructureFunction
-        """
-        Bootstrap module for evaluation with specified parameters. The module is used to
-        evaluate the impedance approximation using a structure function. The structure
-        function is calculated from a given set of resistances and capacitances.
+        """Repeat a fit with simulated noise to see how its results vary.
+
+        Use ``bootstrap_mode="from_data"`` for a measurement or
+        ``"from_theo"`` for a known reference. Choose
+        ``evaluation_type="bootstrap_standard"`` or
+        ``"bootstrap_optimization"`` and set ``repetitions`` to a positive
+        integer. Keep ``calc_struc=True``. The returned percentiles describe
+        the noise model used to generate those repetitions.
         """
 
         self.parameters = dbase.validate_and_merge_defaults(parameters, self.parameters)
@@ -463,12 +489,12 @@ class Evaluation:
 
     def optimization_module(self, parameters: dict):  # type: ignore[type-arg]
         # type: (...) -> StructureFunction
-        """
-        Optimizes the impedance approximation using a structure function. The structure function is calculated from a given set of resistances and capacitances.
+        """Fit the resistance and heat capacity of successive thermal sections.
 
-        Set `identification_type` to choose the estimator that supplies the
-        initial trace, spectrum, and Cauer curve. Pass a completed identification
-        as `model` to reuse it and register a separate fit.
+        Set ``identification_type`` to choose the initial fit. To start
+        from a completed identification, pass it as ``model``. The new
+        result has its own label. Inspect ``optimization_result.success``
+        and ``optimization_result.message`` before interpreting the sections.
         """
 
         if not isinstance(parameters, dict):
@@ -515,54 +541,28 @@ class Evaluation:
 
     def theoretical_module(self, parameters: dict):  # type: ignore[type-arg]
         # type: (...) -> StructureFunction
-        """
-        Calculates a thermal impedance from a structure function. The structure function is calculated from a given set of resistances and capacitances.
-        Each resistance and capacitance is associated with constant RC-transmission line section, which is concatenated to the previous.
+        """Calculate a thermal step from known uniform sections in series.
 
-        Parameters
-        ----------
-        theo_resistances : list of size N
-            List of total resistances for each constant sections for the piecewise-uniform structure function.
-
-        theo_capacitances : list of size N
-            List of total capacitances for each constant sections for the piecewise-uniform structure function.
-
-        output_dir : string, default="output"
-            Base output directory. Files are written below ``<output_dir>/<label>/png``
-            and ``<output_dir>/<label>/csv``.
-
-        label : string, default="no_label"
-            Label of the given parameter set. The label is used for the output files.
-
-        theo_time : list of size 2, default=[4e-8, 1e3]
-            The time range for the thermal impedance in seconds.
-
-        theo_time_size : integer, default=30000
-            Number of points evenly distributed over the logarithmic time domain.
-
-        theo_delta : float, default=0.5 * (2*pi/360)
-            Angle in radians to rotate the integration path into the complex plane.
+        In the settings dictionary, give one total resistance in K/W and
+        one heat capacity in J/K per section. List the sections in order
+        from the heat source toward the sink. Each section represents a
+        path with storage distributed along its length.
 
         Examples
         --------
-        The following example calculates a thermal impedance for structure function with the five sections. The
-        thermal impedance, impulse response, time constant spectrum, as well as other results are saved as CSV-files in the folder "theoretical".
+        The first section adds 0.5 K/W. The second adds 1.5 K/W. Read
+        the modelled impedance at the times returned by the calculation.
 
         >>> import numpy as np
-        >>> import PyRth
-        >>> parameters = {
-        ...     "output_dir": "theoretical/",
-        ...     "label": "theoretical",
-        ...     "theo_time": [3e-7, 200],
-        ...     "theo_time_size": 10000,
-        ...     "theo_delta": 1.5 * (2 * np.pi / 360),
-        ...     "theo_resistances": [10, 10, 10, 10, 10],
-        ...     "theo_capacitances": [1e-4, 1e-1, 1e-4, 1e-3, 1e0],
-        ... }
-        >>> eval_instance = PyRth.Evaluation()
-        >>> eval_instance.theoretical_module(parameters)
-        >>> eval_instance.save_as_csv()
-        >>> eval_instance.save_figures()
+        >>> from PyRth import Evaluation
+        >>> reference = Evaluation().theoretical_module({
+        ...     "theo_resistances": [0.5, 1.5],
+        ...     "theo_capacitances": [0.01, 0.5],
+        ...     "theo_time": [1e-6, 30.0],
+        ...     "theo_time_size": 1000,
+        ... })
+        >>> seconds = np.exp(reference.theo_log_time)
+        >>> impedance = reference.theo_impedance
         """
 
         if not isinstance(parameters, dict):
@@ -598,10 +598,12 @@ class Evaluation:
 
     def comparison_module(self, parameters: dict):  # type: ignore[type-arg]
         # type: (...) -> StructureFunction
-        """
-        Compares the impedance of a system to a theoretical impedance. The theoretical impedance is calculated from a given set of resistances and capacitances.
-        Each resistance and capacitance is associated with constant RC-transmission line section, which is concatenated to the previous.
+        """Compare a sequence of fits with the same known reference.
 
+        Supply the reference section values used by ``theoretical_module``
+        and the settings to vary as in ``standard_module_set``. Choose
+        ``evaluation_type`` for the fits being tested. The comparison
+        reports errors in the structure, spectrum and total resistance.
         """
 
         if not isinstance(parameters, dict):
@@ -645,15 +647,14 @@ class Evaluation:
 
     def temperature_prediction_module(self, parameters):
         # type: (Mapping[str, object]) -> StructureFunction
-        """
-        Predicts the temperature change of a system given a power function and an impulse response.
+        """Predict temperature change for a power history.
 
-        Pass a completed `StructureFunction` as `model` to reuse its response.
-        The stored theoretical or fitted response is selected when present.
-        Use `evaluation_type="standard"` to select the original identified
-        response from a fitted model. The prediction is registered in a
-        separate result with its own prediction arrays. The input model stays editable
-        and each call reads its current response.
+        Supply ``power_data`` with columns for elapsed seconds and power in
+        watts. Pass a completed fit as ``model`` to reuse its response.
+        PyRth uses the optimized or theoretical response when available.
+        Set ``evaluation_type="standard"`` to use the original identified
+        response of an optimized model. Each call registers a separate
+        prediction and reads the current response from the supplied model.
         """
 
         if parameters.get("power_data") is None:

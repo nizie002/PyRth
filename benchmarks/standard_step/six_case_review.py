@@ -65,7 +65,7 @@ def method_caption(rows):
     if steps:
         count, = steps
         notes.append(f"Slope inversion uses {count:,} Bayesian updates for the Bayesian methods.")
-    notes.append("Direct ladders retain their rungs. Foster spectra use Lanczos. Settings are in design.json.")
+    notes.append("Direct fits keep their ladders. Lanczos converts Foster fits. Settings are in design.json.")
     return "\n".join(notes)
 
 
@@ -84,6 +84,11 @@ def _selected(tier, rows):
                 and row["noise_percent"] == .5 and row["draw"] == 0):
             add(row["input_id"], "Fixed control at 0.50% noise")
             break
+    # Same physical contrast across methods, selected independently of scores.
+    for row in rows:
+        if (row.get("strength_mkw") == 3 and row.get("side") == 1 and row["background"] == 0
+                and row["noise_percent"] == .5 and row["draw"] == 0 and row["input_id"] not in examples):
+            add(row["input_id"], "Changed member of the 3 mK/W pair at 0.50% noise")
     if not examples and rows:
         add(rows[0]["input_id"], "First available observation")
     methods = {row["method"] for row in rows}
@@ -212,13 +217,16 @@ def write_review(out, tier, rows, cases, observations, fits):
     out = Path(out)
     methods = [m for m in STYLES if any(r["method"] == m for r in rows)]
     _family_plots(out, rows, methods)
-    with PdfPages(out / "structure-examples.pdf") as pdf:
+    focus = out / "focus"
+    focus.mkdir(exist_ok=True)
+    with (PdfPages(out / "structure-examples.pdf") as pdf,
+          PdfPages(out / "individual-resistances.pdf") as spectrum_pdf):
         for key, reasons in _selected(tier, rows).items():
             matched = {r["method"]: r for r in rows if r["input_id"] == key}
             row = next(iter(matched.values()))
             physical = cases[row["case_id"]]
-            fig = Figure(figsize=(13, 8 + .35 * len(methods)), layout="constrained")
-            grid = fig.add_gridspec(3, 2, height_ratios=(1, 1, .36 + .10 * len(methods)))
+            fig = Figure(figsize=(14, 8 + .34 * len(methods)), layout="constrained")
+            grid = fig.add_gridspec(3, 2, height_ratios=(1, 1, .35 + .075 * len(methods)))
             axes = [fig.add_subplot(grid[i, j]) for i in range(2) for j in range(2)]
             obs = observations[key]
             axes[0].plot(obs[:, 0], obs[:, 1], ".", color=".70", markersize=1,
@@ -232,7 +240,8 @@ def write_review(out, tier, rows, cases, observations, fits):
                     label, color, style, _ = STYLES[method]
                     _four_panels(axes, curve, label, color, style, 1.8, bounds)
             _four_panels(axes, physical, "Physical truth", "#171717", ":", 2, bounds)
-            axes[0].legend(fontsize=8, loc="best")
+            handles, labels = axes[0].get_legend_handles_labels()
+            fig.legend(handles, labels, loc="outside lower center", ncol=4, fontsize=9, frameon=False)
             axes[0].set(xscale="log", xlabel="Time (s)", ylabel="Thermal impedance (K/W)")
             axes[1].set(xscale="log", xlabel="Time (s)", ylabel="Log-time derivative (K/W)")
             axes[2].set(xscale="log", xlabel="Time constant (s)", ylabel="Cumulative Foster R (K/W)")
@@ -241,19 +250,76 @@ def write_review(out, tier, rows, cases, observations, fits):
             axes[3].set_ylim(positive[0] * .1, positive[-1] * 5)
             for axis in axes:
                 axis.grid(alpha=.2)
-            fig.suptitle(f"{tier.capitalize()} tier | {FAMILY_TITLES[row['family']]} | "
-                         f"{row['case_id']} | noise {row['noise_percent']:g}% | draw {row['draw']}\n"
-                         + "\n".join(reasons), fontsize=13)
+            title = (f"{tier.capitalize()} | {FAMILY_TITLES[row['family']]} | "
+                     f"{row['case_id']} | noise {row['noise_percent']:g}% | draw {row['draw']}")
+            fig.suptitle(title + "\n" + "\n".join(reasons), fontsize=13)
             foot = fig.add_subplot(grid[2, :])
             foot.axis("off")
-            scores = []
-            for method in methods:
-                result = matched[method]
-                values = " / ".join(f"{result[k]:.4g}" if result.get(k) is not None
-                                    else "unavailable" for k in ("m_s","m_r","signed_r_error_percent"))
-                scores.append(f"{STYLES[method][0]}   {values}   ({result['status']})")
-            foot.text(0, 1, "Per-fit scores: Cauer m_S (K/W) / Foster m_R (K/W) / signed total R error (%)\n"
-                      + "\n".join(scores) + "\n" + method_caption(rows)
-                      + "\nCauer display uses the reference capacitance range; the scores use the full prescribed domains.",
-                      va="top", fontsize=9)
+            _score_table(foot, methods, matched)
             pdf.savefig(fig)
+            # Reuse the vector layout for the PNG at screen resolution.
+            fig.set_layout_engine("none")
+            name = f"{row['case_id']}-{row['noise_percent']:g}pct-draw{row['draw']}"
+            fig.savefig(focus / f"{name}.png", dpi=135)
+            spectrum_pdf.savefig(_individual_resistances(physical, methods, fits, key, title, bounds))
+
+
+def _score_table(axis, methods, matched):
+    """Align the same three errors and actual selection for each plotted fit."""
+    headers = ("Method", "Cauer $m_S$", "Foster $m_R$", "Total R", "Status or choice")
+    positions = (0., .23, .315, .39, .405)
+    align = ("left", "right", "right", "right", "left")
+    for x, ha, title in zip(positions, align, headers, strict=True):
+        axis.text(x, 1, title, size=9, weight="bold", ha=ha, va="top")
+    for i, method in enumerate(methods, 1):
+        row = matched[method]
+        status = row["status"].replace("_", " ")
+        if status == "ok" and method in {"adaptive_foster", "generalized_cauer"}:
+            status = {
+                "movable": "movable poles", "uniform": "uniform line", "two_section": "two-section line",
+                "smooth_cauer": "smooth ladder", "generalized_cauer": "ladder with jumps",
+            }.get(row.get("step_fit_choice"), status)
+        if status == "ok" and method == "ridge" and row.get("ridge_penalty") is not None:
+            status = f"penalty {row['ridge_penalty']:g}"
+        label, color, *_ = STYLES[method]
+        values = [label]
+        for field in ("m_s", "m_r", "signed_r_error_percent"):
+            value = row.get(field)
+            values.append("missing" if value is None or not np.isfinite(value) else f"{value:.4g}")
+        values.append(status)
+        for x, ha, text in zip(positions, align, values, strict=True):
+            axis.text(x, 1 - .78 * i / (len(methods) + 1), text, size=9, ha=ha, va="top",
+                      color=color if x == 0 else "#152f41")
+    axis.text(0, .13, "Errors in K/W. Total R shows signed error in %.", va="top", fontsize=9)
+    axis.text(.54, 1, method_caption(list(matched.values())) +
+              "\nCauer view spans the reference range. Scores use the prescribed domains.",
+              va="top", fontsize=8.5, linespacing=1.35)
+
+
+def _individual_resistances(physical, methods, fits, key, title, bounds):
+    """Show resistance per time constant with one common pair of axes."""
+    entries = [("Physical truth", "#171717", physical)]
+    entries.extend((STYLES[m][0], STYLES[m][1], fits.get((key, m))) for m in methods)
+    nrows = (len(entries) + 1) // 2
+    fig = Figure(figsize=(12, 1.65 + 2.25 * nrows), layout="constrained")
+    axes = fig.subplots(nrows, 2, sharex=True, sharey=True, squeeze=False)
+    for axis, (label, color, curve) in zip(axes.flat, entries):
+        axis.set(xscale="log", xlim=bounds)
+        axis.grid(alpha=.18)
+        if curve is None:
+            axis.set_title(f"{label} | no output")
+            continue
+        positive = curve.mass > 0
+        tau, mass = curve.tau[positive], curve.mass[positive]
+        axis.vlines(tau, 0, mass, color=color, lw=1.3)
+        axis.plot(tau, mass, ".", color=color, ms=4)
+        axis.set_title(f"{label} | {len(tau)} positive weights", fontsize=11)
+    if len(entries) % 2:
+        axes.flat[-1].set_visible(False)
+        axes[-2, 1].tick_params(labelbottom=True)
+    fig.suptitle(title, fontsize=13)
+    fig.supylabel("Individual Foster resistance (K/W)", fontsize=11)
+    fig.supxlabel("Time constant (s)\nEach stem gives one resistance. A broad band can divide the same total "
+                  "among many smaller weights.\nCompare the cumulative steps and fit scores for this case "
+                  "in structure-examples.pdf. Settings are in design.json.", fontsize=10)
+    return fig

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Follow a runnable example from thermal impedance to a Cauer ladder.
+  Export the four views with `look_at_network=True`. Cumulative structure
+  plots preserve the data range and interpolate before log scaling.
+- Review benchmark errors and paired changes by family. Select families
+  with `--focus` during development and inspect individual Foster weights.
+
 - Reuse a completed identification or optimization result for temperature prediction on multiple power profiles.
 - Add an opt-in bounded free-total Foster refit for standard steps (`deconv_mode="bounded_refit"`).
 - Accelerate Bayesian FFT inversion with optional system FFTW on Linux, retaining the portable SciPy implementation.

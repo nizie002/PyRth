@@ -1,31 +1,46 @@
-API Reference
+Python reference
 ================
 
-Parameter Configuration
---------------------------
+Create an ``Evaluation`` to keep related analyses together. Each call to
+``standard_module`` returns the result for one trace. Settings carry over
+between calls on the same evaluation. Start a new evaluation to return
+to the defaults. See :ref:`first_steps` for a runnable example.
 
-.. _default-configuration-label:
+Reading a standard fit
+----------------------
 
-Default Configuration Parameters
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+With the usual full analysis, the returned object provides these values.
 
-The following parameters define PyRth's default behavior and can be overridden by passing values in the parameter dictionary to evaluation methods.
+.. list-table::
+   :header-rows: 1
 
-Standard Evaluation Parameters
+   * - Question
+     - Read from ``model``
+   * - Which samples entered the fit?
+     - ``time`` (s) and ``impedance`` (K/W)
+   * - Which model was chosen?
+     - ``step_fit_choice`` and ``structure_source``
+   * - What is the predicted response?
+     - ``predict_step(times)`` returns impedance and slope against natural log time, both in K/W
+   * - How closely did the model match the input?
+     - ``reconstruction_rmse`` (root mean square difference in K/W)
+   * - What is the final resistance?
+     - ``total_resistance`` (K/W)
+   * - What are the Foster contributions?
+     - ``np.exp(model.crop_log_time)`` (s) paired with ``therm_resist_fost`` (K/W)
+   * - What does each ladder section add?
+     - ``cau_res`` (K/W) and ``cau_cap`` (J/K)
+   * - What are the running totals?
+     - ``int_cau_res`` (K/W) and ``int_cau_cap`` (J/K)
 
-.. include:: _autogen_eval_param_table.rst
-
-Evaluation Methods
----------------------
+Run an analysis
+---------------
 
 .. autoclass:: PyRth.Evaluation
    :noindex:
    :no-members:
    :no-undoc-members:
    :no-special-members:
-
-Core Methods
-~~~~~~~~~~~~~~
 
 .. automethod:: PyRth.Evaluation.standard_module
 .. automethod:: PyRth.Evaluation.standard_module_set
@@ -35,9 +50,21 @@ Core Methods
 .. automethod:: PyRth.Evaluation.comparison_module
 .. automethod:: PyRth.Evaluation.temperature_prediction_module
 
-Utility Methods
-~~~~~~~~~~~~~~~~~
+Save results
+------------
 
 .. automethod:: PyRth.Evaluation.save_as_csv
 .. automethod:: PyRth.Evaluation.save_figures
 .. automethod:: PyRth.Evaluation.save_all
+
+.. _default-configuration-label:
+
+Parameter defaults
+------------------
+
+Supply settings in the same dictionary as your data. For example,
+``"look_at_network": True`` selects the four-panel network figure for
+``save_figures()``. A figure needs the corresponding calculation to have
+run. The two lists below are alphabetical within each group.
+
+.. include:: _autogen_eval_param_table.rst

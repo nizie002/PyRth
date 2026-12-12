@@ -37,6 +37,29 @@ def test_refit_keeps_a_fast_boundary_pole_feasible_after_log_round_trip():
     assert fit.mass.sum() == pytest.approx(1.1, rel=.001)
 
 
+def test_recovers_boundary_and_capacity_from_independent_two_section_series():
+    # R=(3, 1), C=(1, 3) give equal diffusion lengths x=sqrt(3s).
+    # The loaded-line formula reduces to Z(s)=3(3 coth(3x)-coth(x))/(2x).
+    # Expanding coth cancels every third term. The remaining Foster
+    # resistances numerically equal their time constants and sum to 4.
+    time = np.geomspace(1e-5, 10., 128)
+    index = np.arange(1, 5000)  # Even at the first time, omitted exponentials are below exp(-90).
+    tau = 27 / (np.pi * index[index % 3 != 0])**2
+    step = 4 - np.exp(-time[:, None] / tau) @ tau
+    fit = fit_adaptive_foster(time, step)
+
+    assert fit.choice == "two_section"
+    r, c = fit.resistance, fit.capacitance
+    assert r is not None and c is not None
+    # A boundary must fall on a cell edge. Check its position to much
+    # better than a cell width, then account for both half-cells at each node.
+    boundary = np.argmin(np.abs(np.cumsum(r) - 3.)) + 1
+    np.testing.assert_allclose([r[:boundary].sum(), r[boundary:].sum()], [3., 1.], rtol=1e-4)
+    cells = r * np.where(np.arange(len(r)) < boundary, 1 / 3, 3.)
+    expected = (cells + np.r_[0., cells[:-1]]) / 2
+    np.testing.assert_allclose(c, expected, rtol=1e-4)
+
+
 @pytest.mark.parametrize("choice", ["uniform", "two_section"])
 def test_line_selection_exports_the_physical_ladder_and_its_port(choice):
     time = np.geomspace(1e-5, 10., 128)

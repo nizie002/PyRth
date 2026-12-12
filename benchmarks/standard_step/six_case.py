@@ -23,7 +23,7 @@ from PyRth.identification.ridge import select_ridge_penalty
 
 from .ridge_reference import MISSING, write
 from .six_case_design import (
-    GENERATION_SEEDS, NATIVE_SAMPLES, NOISE_PERCENT,
+    FAMILIES, GENERATION_SEEDS, NATIVE_SAMPLES, NOISE_PERCENT,
     Curves, Network, array_digest, build_background, modal_response, observation, observation_labels,
 )
 from .six_case_scores import CAP_LIMIT, PORT_TOLERANCE, score_fit, score_pair
@@ -293,7 +293,7 @@ def output_json(path, data):
     path.write_text(json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="ascii")
 
 
-def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prepare=False, required_lock=None):
+def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", focus=(), prepare=False, required_lock=None):
     """Build the frozen roster, run all requested arms and inspect matched results."""
     start = perf_counter()
     if workers < 1:
@@ -303,11 +303,19 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prep
     if not methods or len(set(methods)) != len(methods) or not set(methods) <= set(METHODS):
         raise ValueError("methods must be a nonempty selection of distinct benchmark methods.")
 
+    if focus and (panel != "six_case" or tier.name == "qualification"):
+        raise ValueError("Family selection is only available for quick and development six-case runs.")
+    if len(set(focus)) != len(focus) or set(focus).difference(FAMILIES):
+        raise ValueError("Choose distinct six-case families.")
+
     cases, effects = {}, []
     with threadpool_limits(limits=1):
         if panel == "six_case":
             for background in range(tier.backgrounds):
                 block_cases, block_effects = build_background(tier.seed, background)
+                if focus:
+                    block_cases = [case for case in block_cases if case.family in focus]
+                    block_effects = [e for e in block_effects if e["family"] in focus]
                 cases.update((case.case_id, case) for case in block_cases)
                 effects.extend(block_effects)
         else:
@@ -333,7 +341,7 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prep
         for (noise, draw), input_id in zip(labels, input_hashes[representative], strict=True)
     ]
     lock = dict(
-        panel=panel, tier=dict(asdict(tier), backgrounds=len({c.background for c in cases.values()})),
+        panel=panel, focus=list(focus), tier=dict(asdict(tier), backgrounds=len({c.background for c in cases.values()})),
         requested_methods=list(methods), workers=workers, threads_per_worker=1,
         native_samples=NATIVE_SAMPLES, noise_percent=list(NOISE_PERCENT),
         strengths_mkw=sorted({c.strength_mkw for c in cases.values() if c.strength_mkw}), common_options=COMMON,
@@ -404,15 +412,23 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prep
                 ))
 
     write(out / "scores.csv", rows)
-    if panel == "six_case":
-        write(out / "paired_scores.csv", list(pair_results(cases, methods, tier.draws, by_case)))
+    pairs = list(pair_results(cases, methods, tier.draws, by_case)) if panel == "six_case" else []
+    if pairs:
+        write(out / "paired_scores.csv", pairs)
     family_noise = list(summarize(rows, ("method", "family", "noise_percent")))
     write(out / "family_noise.csv", family_noise)
     write(out / "macro.csv", list(summarize_families(family_noise)))
     write(out / "strength_noise.csv", list(summarize(rows, ("method", "family", "strength_mkw", "noise_percent"))))
     aggregate_seconds = perf_counter() - aggregate_start
     review_start = perf_counter()
+    from .six_case_focus import write_focus_review
+    from .six_case_pairs import write_pair_review
+
+    (out / "focus").mkdir()
     make_review(out, tier, rows, cases, by_case)
+    write_focus_review(out, tier.name, rows, methods)
+    if pairs:
+        write_pair_review(out, tier.name, pairs, methods)
     review_seconds = perf_counter() - review_start
     if source_digest() != lock["sources"]:
         raise RuntimeError("The benchmark sources changed during this run.")
@@ -421,7 +437,7 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prep
         timing["accounted_seconds"] = timing["wall_seconds"] + shared
         timing["within_target"] = timing["accounted_seconds"] <= tier.target_seconds
     receipt = dict(
-        panel=panel, tier=tier.name, target_seconds_per_method=tier.target_seconds, methods=timings,
+        panel=panel, focus=list(focus), tier=tier.name, target_seconds_per_method=tier.target_seconds, methods=timings,
         roster_seconds=prepared_seconds, aggregate_seconds=aggregate_seconds,
         review_seconds=review_seconds, total_wall_seconds=perf_counter() - start,
     )
@@ -435,6 +451,8 @@ def main():
     parser.add_argument("--tier", choices=("quick", "development", "qualification"), default="quick")
     parser.add_argument("--out", required=True, type=Path, help="New directory for all benchmark results.")
     parser.add_argument("--workers", type=int, default=3, help="One native library thread per worker.")
+    parser.add_argument("--focus", nargs="+", choices=FAMILIES, default=(),
+                        help="Restrict a quick or development comparison to the named families.")
     parser.add_argument("--methods", nargs="+", choices=METHODS, default=DEFAULT_METHODS)
     parser.add_argument("--bay-steps", type=int, help="Bayesian updates (quick 1,000, other tiers 100,000).")
     parser.add_argument("--seed", type=int, help="Explicit independent qualification seed.")
@@ -445,7 +463,7 @@ def main():
     try:
         tier = get_tier(args.tier, args.seed, args.backgrounds, args.bay_steps)
         receipt = run(args.out, tier, tuple(args.methods), args.workers,
-                      panel=args.panel, prepare=args.prepare_only, required_lock=args.lock)
+                      panel=args.panel, focus=args.focus, prepare=args.prepare_only, required_lock=args.lock)
         print(f"Wrote {args.tier} benchmark to {args.out}")
         if not args.prepare_only:
             for method, result in receipt["methods"].items():

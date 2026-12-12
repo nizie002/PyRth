@@ -42,7 +42,7 @@ class StructureFigure:
         return fig, ax
 
     def add_legend(self):
-        """Merge legend entries from both axes, truncating labels when needed."""
+        """Merge legend entries from both axes, preserving full method names."""
         handles, labels = self.ax.get_legend_handles_labels()
         if hasattr(self, "ax2") and self.ax2:
             handles2, labels2 = self.ax2.get_legend_handles_labels()
@@ -54,19 +54,11 @@ class StructureFigure:
                     unique_labels.add(l)
 
         if handles:
-            truncated_labels = []
-            for label in labels:
-                if len(label) > 25:
-                    truncated_label = label[:15] + "..." + label[-5:]
-                    truncated_labels.append(truncated_label)
-                else:
-                    truncated_labels.append(label)
-
             num_items = len(handles)
             ncol = 2 if num_items > 10 else 1
 
             self.ax.legend(
-                handles, truncated_labels, loc="best", fontsize="x-small", ncol=ncol
+                handles, labels, loc="best", fontsize="x-small", ncol=ncol
             )
             self.fig.tight_layout()
 

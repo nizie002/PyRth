@@ -17,8 +17,7 @@ extensions = [
     "myst_parser",  # For parsing markdown files
 ]
 
-templates_path = ["_templates"]
-exclude_patterns = []
+exclude_patterns = ["_build", "_autogen_eval_param_table.rst"]
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]

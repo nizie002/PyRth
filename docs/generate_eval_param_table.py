@@ -39,27 +39,24 @@ def format_default(value) -> str:
     return repr(value)
 
 
-def iter_eval_entries() -> Iterable[Tuple[str, str, str]]:
-    instance = defaults.DEFAULT_EVAL
-    for field_info in fields(defaults.EvalDefaults):
-        comment = field_info.metadata.get("doc", "")
-        raw_value = getattr(instance, field_info.name)
-        yield field_info.name, format_default(raw_value), comment
-
-
-def write_rst_definition_list(entries, dst_path):
-    with open(dst_path, "w", encoding="utf-8") as f:
-        f.write("Standard Evaluation Parameters\n")
-        f.write("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n")
-        for key, value, comment in entries:
-            f.write(f"``{key}`` (default: {value})\n")
-            f.write(f"    {comment}\n\n")
+def entries(instance) -> Iterable[Tuple[str, str, str]]:
+    for info in sorted(fields(instance), key=lambda field: field.name):
+        value = format_default(getattr(instance, info.name))
+        yield info.name, value, info.metadata["doc"]
 
 
 def main():
-    entries = list(iter_eval_entries())
-    write_rst_definition_list(entries, DST)
-    print(f"Wrote {len(entries)} entries to {DST}")
+    count = 0
+    with open(DST, "w", encoding="utf-8") as file:
+        for title, instance in (
+            ("Analysis settings", defaults.DEFAULT_EVAL),
+            ("File and figure settings", defaults.DEFAULT_OUTPUT),
+        ):
+            file.write(f"{title}\n{'~' * len(title)}\n\n")
+            for key, value, description in entries(instance):
+                file.write(f"``{key}`` (default ``{value}``)\n    {description}\n\n")
+                count += 1
+    print(f"Wrote {count} entries to {DST}")
 
 
 if __name__ == "__main__":

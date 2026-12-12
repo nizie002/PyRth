@@ -22,25 +22,39 @@ A single straight line across that bend will miss the changing slope.
 The competing effects are called **variance** (how much the estimate would
 move if the noise changed) and **bias** (systematically missing the bend).
 
-For Fourier or Bayesian deconvolution the input to the inverse calculation
-is the slope against log time. The :ref:`standard ridge fit <step_estimators>`
-gets this slope by differentiating its fitted branch curves analytically.
+**Which slope does PyRth need?**
+
+For :ref:`Fourier <nid_fft_deconv>` or :ref:`Bayesian <nid_bayes_deconv>`
+deconvolution we want to know how much the step rises when time grows
+by a given *factor*. Write :math:`z=\ln(t/1\,\mathrm{s})`. Since
+:math:`\mathrm{d}z/\mathrm{d}t=1/t`, the chain rule gives
+
+.. math::
+
+   h(z)=\frac{\mathrm{d}Z_{\rm th}}{\mathrm{d}z}
+       =t\,\frac{\mathrm{d}Z_{\rm th}}{\mathrm{d}t}.
+
+At 2 s an instantaneous slope of 0.5 K/W per second gives
+:math:`h=2(0.5)=1` K/W per unit of natural-log time. A 1% increase
+in time advances :math:`z` by :math:`\ln(1.01)\approx0.00995`. If
+the slope changes little over that interval, the step rises by about
+0.010 K/W. The :ref:`standard ridge fit <step_estimators>` obtains
+:math:`h` by differentiating its fitted branch curves analytically.
 
 **Why sample spacing matters**
 
-PyRth uses :math:`z=\ln(t/1\,\mathrm{s})`. Going from 1 to 2 s covers
-the same horizontal distance as going from 2 to 4 s. If a recorder
+Going from 1 to 2 s covers the same horizontal distance as going
+from 2 to 4 s. If a recorder
 samples every second, 1 to 2 s occupies :math:`\ln 2\approx0.693` on
 this axis, while 10 to 11 s occupies only :math:`\ln(11/10)\approx0.095`.
 A fixed log-time window can then contain fewer early readings than late
 ones. A recorder that already samples at equal ratios has even log spacing.
 
-**Simple differentiation schemes**
-
-* **Straight-line fit** over a short window.  
-* **Second-order Savitzky–Golay** filter over a longer window.
-
-Both still require an informed choice of window length.
+For example, a half-width of 0.35 in log time around 1 s reaches from
+:math:`e^{-0.35}\approx0.705` s to :math:`e^{0.35}\approx1.419` s.
+Around 10 s the corresponding interval is about 7.05 to 14.19 s.
+Choosing the width and ensuring enough readings for a fit are two
+separate decisions.
 
 
 .. _nid_lowess:
@@ -78,8 +92,8 @@ See :ref:`step_estimators` for the other ways to obtain the slope.
    center if it is more than one step below the next native log time.
    This handles rounding when a grid point coincides with a measured
    time and keeps the right-side rule between very close readings.
-   The fit still evaluates at the original query. The adjusted frame
-   includes that reading. The line is evaluated at :math:`z_*`.
+   The adjusted frame includes the center reading. The line is
+   evaluated at the original query :math:`z_*`.
    Let :math:`\Delta z` be the distance from
    a sample to the center reading and :math:`B` the largest such distance
    in the actual frame. The **tricube weight** is
@@ -143,8 +157,12 @@ contributes nothing to the slope numerator:
    a=\frac{0.670(1.00)+1.13+0.670(1.20)}{0.670+1+0.670}
       \approx1.11282,\qquad b=0.10.
 
-PyRth clips a negative selected slope to zero before passing it to
-the inverse stage.
+Each new query can use a different local line. Joining the predicted
+levels and differentiating that joined curve can therefore give a
+different answer from taking the slope of each line. PyRth takes the
+line slopes and sets negative ones to zero before deconvolution. If a
+line slopes downward, this changes its contribution to the area under
+the slope curve while leaving its predicted level alone.
 
 **Choosing the window length**
 
@@ -251,11 +269,55 @@ bandwidth score. The unbiased-risk derivation above applies to a fixed
 candidate predicting the observed location with signed leverage. See
 :ref:`explicit-lowess-sure` for the estimator settings.
 
+**Can more assumed noise ever favor fewer readings?**
+
+At the left edge, the center of the weights can be far from the
+requested time. Try six readings at :math:`z=0,0.6,1.2,1.8,2.4,3.0`
+with levels :math:`(1.00,1.03,1.06,1.09,1.12,1.12)` K/W. Set
+``lowess_minimum_support=5``. At the first query, :math:`z_*=0`,
+the candidate windows include either five or six readings. Both center
+their weights on the fourth reading, 1.09 K/W. Both give zero weight to
+the first reading because it is farthest from the center.
+
+The first five readings lie on the line :math:`1+0.05z`. Including the
+sixth flattens that line and raises its prediction at zero. This brings
+the prediction closer to the **fourth** reading used in the score.
+It also makes that prediction more sensitive to the fourth reading.
+The score below uses the squared difference from 1.09 plus twice
+the noise variance times that sensitivity.
+
+.. list-table:: First query with scores in squared K/W
+   :header-rows: 1
+
+   * - Readings
+     - Level (K/W)
+     - Slope (K/W per log unit)
+     - Sensitivity
+     - Score at 0.02 K/W noise
+     - Score at 0.09 K/W noise
+   * - 5
+     - 1.00000
+     - 0.05000
+     - 0.115
+     - 0.008192
+     - **0.009961**
+   * - 6
+     - 1.01071
+     - 0.04238
+     - 0.287
+     - **0.006516**
+     - 0.010938
+
+At 0.09 K/W the sensitivity penalty tips the choice toward five
+readings. This is why the usual intuition about wider windows needs
+care at an endpoint. The score compares the predicted level to a
+different reading there. It cannot certify the accuracy of the slope.
+
 **How the selector moves along the trace.** PyRth uses nominal
 half-width bounds of 0.35 and 3.0 natural-log units. At the first grid
-point it starts at 0.35 and scores widths in steps of 0.1 up to the
-bound. At each subsequent point it scores the previous winner and its
-neighbors one step away, within the bounds. The new winner supplies the
+point it scores widths from 0.35 to 2.95 in steps of 0.1. At each
+subsequent point it scores the previous winner and its neighbors one
+step away, within the bounds. The new winner supplies the
 level and slope. The frame can extend past its nominal half-width to
 reach ``lowess_minimum_support``, which defaults to 12 samples and is capped
 at the trace length.

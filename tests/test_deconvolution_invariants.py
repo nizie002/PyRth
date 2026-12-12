@@ -42,6 +42,30 @@ def test_lowess_slope_is_equivariant_at_a_native_knot(clock_scaling_trace):
     np.testing.assert_allclose(shifted[1], baseline[1], rtol=0, atol=1e-13)
 
 
+@pytest.mark.parametrize(("noise_sd", "selected_count"), [(0.02, 6), (0.09, 5)])
+def test_lowess_noise_scale_selects_the_expected_line_at_the_first_reading(
+    noise_sd, selected_count
+):
+    log_time = 0.6 * np.arange(6)
+    levels = np.array([1.00, 1.03, 1.06, 1.09, 1.12, 1.12])
+    # At the first query the fourth reading anchors both possible frames.
+    # Its influence on the predicted level is 0.115 for five readings and
+    # 0.287 for six. The latter fits closer to 1.09, but pays a larger
+    # 2 * noise_sd**2 * influence penalty (see the differentiation guide).
+    # Solve the winning line independently by weighted least squares.
+    positions = log_time[:selected_count]
+    weights = (1 - (np.abs(np.arange(selected_count) - 3) / 3) ** 3) ** 3
+    design = np.column_stack((np.ones(selected_count), positions))
+    expected, *_ = np.linalg.lstsq(
+        np.sqrt(weights)[:, None] * design, np.sqrt(weights) * levels[:selected_count],
+        rcond=None,
+    )
+
+    fitted, slopes, *_ = transient_engine.derivative(levels, log_time, 6, 5, noise_sd, 0., 0.)
+
+    np.testing.assert_allclose([fitted[0], slopes[0]], expected, rtol=0, atol=1e-13)
+
+
 @pytest.mark.parametrize("lags", [[0, 1, 2, -2, -1], [0, 1, 2, -3, -2, -1]])
 def test_fourier_kernel_samples_signed_circular_lags(lags):
     module = StructureFunction({})
@@ -95,6 +119,49 @@ def test_fourier_discarded_frequencies_cannot_poison_retained_bins():
         module.fft_time_spec()
 
     np.testing.assert_array_equal(module.time_spec, np.full(4, 0.25))
+
+
+@pytest.fixture
+def centered_branch_slope():
+    # A 1 K/W branch at 1 s. The exact slope samples cover only part of its rise.
+    log_time = np.arange(-8, 8) / 4
+    time = np.exp(log_time)
+    return log_time, time * np.exp(-time)
+
+
+def test_fourier_hann_recovers_the_filtered_single_branch(centered_branch_slope):
+    log_time, slope = centered_branch_slope
+    module = StructureFunction({"filter_name": "hann", "filter_range": 0.6})
+    module.log_time_delta = 0.25
+    module.pad_time_size = log_time.size
+    module.imp_deriv_interp = slope
+    module.fft_signal()
+    module.fft_weight()
+    module.fft_time_spec()
+
+    # The centered branch is a circular shift by eight samples. The window
+    # passes DC, halves the +/- 0.25 pair and removes everything from +/- 0.5
+    # outward. Their inverse is a constant plus one cosine about the branch.
+    expected = (1 + np.cos(2 * np.pi * log_time / 4)) / 16
+    np.testing.assert_allclose(module.time_spec, expected, rtol=0, atol=1e-14)
+    assert module.sum_time_spec[-1] == pytest.approx(1.0, abs=1e-14)
+
+
+@pytest.mark.parametrize("solver", ["dense", "fft"])
+def test_bayesian_padding_cannot_restore_unobserved_resistance(centered_branch_slope, solver):
+    log_time, slope = centered_branch_slope
+    module = StructureFunction({"bay_solver": solver, "bay_steps": 20})
+    module.log_time_delta = 0.25
+    module.log_time_pad = np.r_[log_time[0] - 0.25, log_time, log_time[-1] + 0.25]
+    module.pad_time_size = module.log_time_pad.size
+    module.imp_deriv_interp = np.pad(slope, 1)
+
+    module.perform_bayesian_deconvolution()
+
+    # Each observation is allocated once. The sampled slope area is about
+    # 0.88633 K/W even though the full physical branch contributes 1 K/W.
+    np.testing.assert_array_equal(module.time_spec[[0, -1]], 0.0)
+    assert module.sum_time_spec[-1] == pytest.approx(slope.sum() / 4, abs=1e-13)
 
 
 @pytest.mark.parametrize(("steps", "expected_mass"), [

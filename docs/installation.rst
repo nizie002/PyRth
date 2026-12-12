@@ -1,45 +1,83 @@
 Installation
 ============
 
-PyRth is a Python package for analyzing thermal transient measurements using
-:doc:`Network Identification by Deconvolution (NID) methods <theory/nid_overview>`.
-It's compatible with Windows, macOS, and Linux systems.
+Use **Python 3.12 or later**. Run the commands below in a terminal.
+A virtual environment keeps PyRth and its dependencies separate from
+your other projects. If you already have an active Python or Conda
+environment for this project, go straight to installing the package.
 
-.. hint::
-   Not familiar with NID? See the :doc:`theory overview <theory/nid_overview>`.
-
-Standard Installation
+Create an environment
 ---------------------
 
-Install PyRth with pip directly from PyPI:
+On Linux, macOS or Windows Subsystem for Linux (WSL), run the following
+in your project directory. Check that the first command reports at least
+Python 3.12. If needed, use a specific interpreter such as ``python3.12``
+for both commands that start with ``python3``.
 
 .. code-block:: bash
 
-   pip install PyRth
+   python3 --version
+   python3 -m venv .venv
+   source .venv/bin/activate
 
-This command also works if you are using a Conda environment by using ``pip`` from within the Conda environment.
+In Windows Command Prompt, the equivalent commands are
 
-This is the recommended method for most users who want to use PyRth for thermal analysis. See :doc:`user_guide/usage` for a first walkthrough.
+.. code-block:: bat
 
-Development Installation
-------------------------
+   py --version
+   py -m venv .venv
+   .venv\Scripts\activate.bat
 
-If you want to contribute to PyRth or modify the code, install it in editable mode:
+When you open a new terminal, return to that directory and run just the
+activation command again.
+
+Install the package
+-------------------
+
+For the published release, run
 
 .. code-block:: bash
 
-   git clone https://github.com/nizie002/PyRth
-   cd PyRth
-   pip install --editable .
+   python -m pip install PyRth
 
-This installation method allows you to make changes to the source code and have them immediately reflected without reinstalling the package.
+If you are reading the documentation in a source checkout, install that
+checkout to get the matching version. Open the directory containing
+``pyproject.toml`` and run
 
-To explore available modules, see the :doc:`API reference <api>`.
+.. code-block:: bash
 
-Requirements
-------------
+   python -m pip install --editable .
 
-PyRth requires Python 3.12 or higher and depends on several scientific computing libraries.
+This links your environment to that directory. If you also want to run the
+tests and build the documentation, use
+``python -m pip install --editable ".[dev,docs]"`` in the same directory.
+
+Check the installation
+----------------------
+
+Run this command outside the source directory so Python has to find the
+installed package.
+
+.. code-block:: bash
+
+   python -c "import sys, PyRth; from importlib.metadata import version; print(sys.executable, version('PyRth'), PyRth.__file__)"
+
+The output names the Python interpreter, PyRth version and imported file.
+If an example uses a setting your copy does not recognize, check that the
+version matches the documentation. In a notebook, select the kernel that
+uses the same interpreter.
+
+Try :ref:`first_steps` for a complete analysis without a measurement file.
+To load your own recording, see :ref:`measurement_inputs`.
+
+What gets installed?
+--------------------
+
+The package installs its scientific dependencies automatically. NumPy
+and SciPy handle arrays and numerical calculations. Matplotlib draws
+figures. Numba compiles some calculations on first use, so creating the
+first ``Evaluation`` can take longer. Some network conversions use gmpy2
+for extra precision. Sparse fits use scikit-learn.
 
 Optional FFTW acceleration
 --------------------------
@@ -50,54 +88,3 @@ the extension loads the system double-precision FFTW library
 (``libfftw3.so.3``). PyRth uses its SciPy implementation when the extension
 or system library is unavailable. Set ``PYRTH_FFTW=0`` before starting
 Python to force the portable backend for a comparison.
-
-Core Dependencies
------------------
-
-The following Python packages are installed automatically with PyRth. Each plays a specific role in the thermal transient analysis pipeline:
-
-* :external+numpy:mod:`numpy` – for efficient array and matrix operations used throughout PyRth's data structures and numerical routines.
-* :external+scipy:mod:`scipy` – provides certain algorithms needed during the analysis.
-* :external+matplotlib:mod:`matplotlib` – used to visualize RC networks, temperature curves, evaluation results, and structure functions.
-* :numba-doc:`numba <>` – accelerates core numerical loops (e.g., differentiation, deconvolution) with just-in-time (JIT) compilation.
-* :gmpy2-doc:`gmpy2 <>` – allows PyRth to perform arbitrary-precision arithmetic for some Foster-to-Cauer transformations.
-* :external+scikit-learn:mod:`sklearn` – used for sparse regression techniques such as :class:`sklearn.linear_model.LassoCV` to extract reduced models.
-
-These are installed automatically when running ``pip install PyRth``.
-
-
-**Development Dependencies**
-
-For testing and contributing:
-
-* :mod:`pytest` — for running the test suite
-
-**Documentation Dependencies**
-
-To build the documentation locally:
-
-* :mod:`sphinx`
-* :mod:`sphinx_rtd_theme`
-* :mod:`sphinx_proof`
-* :mod:`sphinx.ext.autodoc`
-* :mod:`sphinx.ext.napoleon`
-* :mod:`sphinx.ext.intersphinx`
-* :mod:`sphinx.ext.mathjax`
-
-You can install all of these with:
-
-.. code-block:: bash
-
-   pip install .[dev,docs]
-
-Verifying Installation
-----------------------
-
-After installation, verify that PyRth is correctly installed:
-
-.. code-block:: python
-
-   import PyRth
-   print("PyRth successfully installed!")
-
-To run a test evaluation, see the :doc:`Getting Started Guide <user_guide/getting_started>`.

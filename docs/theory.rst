@@ -1,7 +1,7 @@
 Theory
 ======
 
-Start with the two-branch example to see what a thermal step can tell you.
+Run :ref:`first_steps` to see the numbers before deriving the equations.
 If you already have a measurement or a fitted network, go directly to the
 calculation you want to understand.
 

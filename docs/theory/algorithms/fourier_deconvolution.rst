@@ -18,7 +18,11 @@ operation that restores a weak feature also magnifies its noise.
 In the equations below, :math:`H` is the transformed slope, :math:`V`
 the transformed spectrum we want, and :math:`W` the kernel's scaling
 factor at each Fourier frequency. Those frequencies describe variation
-along *log time*.
+along *log time*. For example, a pattern that repeats every time
+:math:`t` doubles has a period of :math:`\ln 2` on this axis.
+Its frequency is :math:`1/\ln 2\approx1.44` cycles per log-time unit.
+The repeats at 1, 2, 4 and 8 seconds are progressively farther apart
+in seconds, so there is no single frequency in hertz for this pattern.
 
 .. _from-convolution-to-division:
 
@@ -98,12 +102,17 @@ bins. The :ref:`Foster synthesis step <foster_spectrum_refinement>`
 can interpolate those bins before applying the branch cutoff. The
 backward diagnostic uses the original signed bins.
 
-**Padding**
+Why both ends of the record matter
+-----------------------------------
 
-Because the FFT assumes circular convolution, the sampled log-time slope is
-**zero-padded at both ends** according to ``pad_factor_pre`` and
-``pad_factor_after`` (the defaults add about 1% at each end). Padding helps
-reduce wrap-around artefacts.
+The fast Fourier transform (FFT) treats the last sample as a neighbor
+of the first. A broad peak close to the right edge can therefore
+affect the reconstruction near the left edge. PyRth inserts zeros
+before the first and after the last slope samples to separate the two
+ends. The settings ``pad_factor_pre`` and ``pad_factor_after`` default
+to 0.01 each. For 250 points this adds two zeros on each side because
+PyRth rounds the added counts down. These zeros supply no evidence
+about the step outside the measured times.
 
 The kernel depends on the difference between log time and the log of a time
 constant. PyRth samples it at signed circular lags on the padded grid.
@@ -119,7 +128,7 @@ remaining slots. The kernel transform at frequency index :math:`m` is
    W_m=\Delta z\sum_{k=0}^{N-1}
        w_z(\ell_k\,\Delta z)\,e^{-2\pi\mathrm{i}mk/N}.
 
-At zero frequency every phase equals one, so
+At zero frequency (also called DC) every phase equals one, so
 :math:`W_0=\Delta z\sum_k w_z(\ell_k\,\Delta z)` is the sampled kernel
 area. The continuous area is one. Very short grids can omit part of the
 kernel even when sampled around zero lag. For example, take 250 bins
@@ -140,6 +149,47 @@ earlier kernel area was 0.00976, giving a raw Fourier bin sum of 92.79 K/W.
 The :ref:`Bayesian FFT <bayesian_fft_update>` also uses differences,
 with a larger embedding to compute two finite matrix products.
 
+.. _fourier_single_branch:
+
+Where does one sharp peak go?
+------------------------------
+
+Take the :ref:`same 1 K/W branch at 1 s <bayesian_slope_area>` and the
+same 16 exact slope samples from :math:`z=-2` to 1.75. Use no padding.
+The branch falls exactly at index 8, counting from zero. The slope
+samples are the sampled kernel shifted around the circle by eight
+positions. Dividing by the kernel therefore recovers a single 1 K/W
+peak at index 8 before filtering.
+
+You can check the total without computing every bin. The zero-frequency
+component adds all the samples. Dividing the slope area by the sampled
+kernel area gives :math:`0.88633/0.88633=1` K/W in this special case.
+The Bayesian update instead distributes the 0.88633 K/W of sampled
+slope area. Moving the branch away from the center changes how much of
+its rise we see, so the two areas in the Fourier ratio may no longer
+match.
+
+Now apply PyRth's default Fourier window (``filter_name="hann"``,
+``filter_range=0.60``). One full turn spans :math:`16(0.25)=4`
+log-time units. A pattern with one cycle in those four units has
+frequency 0.25. Two cycles give 0.50. Three give 0.75, already
+outside the cutoff. The highest frequency inside is therefore 0.50.
+The Hann window keeps the constant component, halves the pair at
+:math:`\pm0.25`, and gives zero weight to the pair at :math:`\pm0.50`.
+
+The two surviving half-strength oscillations combine into one cosine
+centered at index 8. Dividing by 16 for the inverse transform gives
+the resistance in bin :math:`j`,
+
+.. math::
+
+   R_j=\frac{1+\cos(2\pi(j-8)/16)}{16}\ \mathrm{K/W}.
+
+The center now holds only 0.125 K/W. Four bins away the value is
+0.0625 K/W. The sum is still 1 K/W because the cosine adds to zero.
+Here the broad recovered peak comes entirely from filtering a single
+branch. Its width alone cannot tell us how many branches are present.
+
 .. _nid_freq_windows:
 
 .. _frequency-domain-windows:
@@ -152,7 +202,7 @@ Let the filtered spectrum be
 
    V_\text{filtered}(\Phi)
      \;=\;
-   V'(\Phi)\,F(\Phi),
+   V'(\Phi)\,F(\Phi).
 
 For the component in the opening example, a window gain of 0.5 changes
 the reconstructed 0.3 to 0.15. An amplified error of 0.1 also falls to
@@ -169,9 +219,12 @@ window for the finite-cutoff filters has the form
    \end{cases}
 
 where :math:`\Phi_c` is ``filter_range`` in cycles per unit of natural-log
-time. For sampled finite tapers the outermost in-band frequency sets the
-window radius.  Below are the most common window
-profiles (index :math:`n=0\dots N_W` spans the non-zero part).
+time. The :ref:`frequency plot <reading_diagnostic_curves>` uses radians,
+so a cutoff of 0.60 corresponds to :math:`2\pi(0.60)\approx3.77` on
+that axis. For sampled finite windows the outermost included frequency
+sets the window radius. In the formulas below :math:`n=0\dots N_W`
+runs from the negative edge to the positive edge with zero frequency
+in the middle. If only zero frequency is included, use unit gain there.
 
 * **Rectangular**
 
@@ -187,7 +240,7 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
        \;=\;
      \sin^2\!\Bigl(\pi n/N_W\Bigr).
 
-* **Gaussian** – positive width :math:`\sigma>0`
+* **Gaussian** with positive width :math:`\sigma>0`
 
   .. math::
 
@@ -208,7 +261,10 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
       \;+\;0.144232\cos\Bigl(\tfrac{4\pi n}{N_W}\Bigr)
       \;-\;0.012604\cos\Bigl(\tfrac{6\pi n}{N_W}\Bigr).
 
-* **Fermi–Dirac** (no finite :math:`\Phi_c`)
+  Set ``filter_parameter`` to :math:`\sigma` as a fraction of the window
+  radius. For example, 0.5 gives a standard deviation of half the radius.
+
+* **Fermi-Dirac** (no finite :math:`\Phi_c`)
 
   .. math::
 
@@ -227,10 +283,13 @@ profiles (index :math:`n=0\dots N_W` spans the non-zero part).
   PyRth evaluates this logistic expression in a numerically stable
   form.
 
-  Fermi-Dirac parameters
+  For the Fermi-Dirac window, ``filter_range`` sets :math:`\mu` and
+  ``filter_parameter`` sets :math:`\beta`, both in cycles per unit of log
+  time. At :math:`|\Phi|=\mu` the gain is one half. Smaller positive
+  values of :math:`\beta` give a sharper drop.
 
-  * :math:`\mu`  – frequency magnitude at which the gain is one half,
-  * :math:`\beta` – positive slope scale (small :math:`\beta` ⇒ sharper edge).
+Both Gaussian and Fermi-Dirac windows require an explicit positive
+``filter_parameter``.
 
 .. _the-finite-cosine-windows:
 

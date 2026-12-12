@@ -5,6 +5,12 @@ the equations. Start with [dispatch.py](PyRth/identification/dispatch.py)
 if you want to find a direct solver by its public name. Start with
 [the standard workflow](PyRth/_workflows.py) if you want to trace a run.
 
+For a worked example, run [first_steps.py](docs/examples/first_steps.py).
+[The four views](PyRth/exporter/network_figure.py) show the same fitted
+network in time, as a spectrum and as a cumulative structure.
+[The benchmark guide](docs/theory/algorithms/six_case_benchmark.rst)
+explains how to check those views against known physical references.
+
 ## One step, three routes
 
 ```text

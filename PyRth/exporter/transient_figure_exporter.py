@@ -4,7 +4,7 @@ Figure filenames are prefixed to keep deterministic grouping/order:
     00–03 raw input (voltage/temp/extrapolation)
     10–13 impedance/derivative/B(z)/FFT
     20–23 time spectra and backwards projections
-    30–33 structure functions
+    30–34 structure functions and network overview
     40–46 theoretical products
     50 optimization views
     60–62 comparison views
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from .transient_base_fig import StructureFigure
 
 from .transient_base_exporter import BaseExporter
+from .network_figure import NetworkFigure
 from .transient_figures import (
     RawDataFigure,
     VoltageFigure,
@@ -92,6 +93,7 @@ class FigureExporter(BaseExporter):
         "diff_struc": ("31", "look_at_diff_struc", DiffStrucFigure),
         "local_resist": ("32", "look_at_local_resist", LocalResistFigure),
         "local_gradient": ("33", "look_at_local_gradient", LocalGradientFigure),
+        "network": ("34", "look_at_network", NetworkFigure),
         # Theoretical results
         "theo_cstruc": ("40", "look_at_theo_cstruc", TheoCStrucFigure),
         "theo_diff_struc": ("41", "look_at_theo_diff_struc", TheoDiffStrucFigure),
@@ -317,7 +319,7 @@ class FigureExporter(BaseExporter):
         """Plot cumulative and local structure functions."""
 
         self.initialize_registered_figures(
-            ["cumul_struc", "diff_struc", "local_resist", "local_gradient"], module
+            ["cumul_struc", "diff_struc", "local_resist", "local_gradient", "network"], module
         )
 
     def theo_structure_function_data_handler(self, module):

@@ -3,13 +3,16 @@
 Six physical cases for comparing standard-step fits
 ===================================================
 
-Can an estimator recover the heat path when quite different networks
-produce similar thermal steps? Each generation background contains an
-ordinary positive ladder and five controlled physical changes. Fit each
-step independently on its own 8,000 native log timestamps. The observations
-are supplied impedance with a physical zero at the step origin. Retain the
-analytic step, derivative, positive Foster spectrum and physical Cauer curve
-for scoring after the fit.
+Two devices can heat up almost identically even if they store heat
+in different places. Can a method recover the difference? Start with
+one ordinary ladder. Then study five pairs. Within each pair, change
+one physical feature and fit each step separately.
+
+A *background* is one complete set of these examples, with its own
+physical parameters. Every input contains 8,000 impedance readings at
+times spaced evenly on a log axis. Time and impedance share their
+physical zero at the step origin. Only the scorer sees the true step,
+slope, Foster spectrum and Cauer ladder.
 
 .. list-table::
    :header-rows: 1
@@ -76,10 +79,13 @@ Scoring the fit and the recovered change
   log-time derivative to their analytic references.
 * **Physical change.** Use the true difference :math:`d=f_1-f_0` and the
   recovered difference :math:`h=\hat f_1-\hat f_0` on the same axis.
-  Score the fraction recovered :math:`g=\langle h,d\rangle/\langle d,d\rangle`
-  and relative error :math:`e=\|h-d\|/\|d\|`. Perfect recovery gives
+  Calculate the signed gain :math:`g=\langle h,d\rangle/\langle d,d\rangle`
+  and the relative error :math:`e=\|h-d\|/\|d\|`. Perfect recovery gives
   :math:`g=1, e=0`. Half the true change with exactly the correct shape gives
-  :math:`g=e=0.5`. For fast and weak modes the comparison uses cumulative
+  :math:`g=e=0.5`. Gain can be negative or greater than one. For example,
+  reversing the true change exactly gives :math:`g=-1` and :math:`e=2`.
+  Even a gain of one can hide a shape error, so read the relative error
+  first. For fast and weak modes the comparison uses cumulative
   Foster resistance in the band of interest. For lines it uses log cumulative
   capacitance on 5--95 percent of the common truth resistance. The terminal
   case has a scalar change in K/W.
@@ -89,7 +95,7 @@ refit and LOWESS/SURE on 250 requested log bins. Quick runs use 1,000
 Bayesian updates for regression checks. Development and qualification use
 100,000 updates for structure comparisons. Set ``--bay-steps`` to compare a
 different fixed count on identical inputs. The design lock, fit rows and
-figure captions record the count. The Bayesian front end uses
+figure captions record the count. The slope estimate for Bayesian inversion uses
 ``lowess_minimum_support=12``. It estimates the noise standard deviation
 from the native step with the :ref:`same noise estimate used by ridge
 <ridge_penalty_selection>` and passes it in K/W as ``expected_var``. All
@@ -100,7 +106,8 @@ The quick and development rosters use independent backgrounds. Each
 background requests 31 curve labels (one ordinary plus two sides at three
 strengths for each of five paired cases). Each gets one clean control and
 seven noise levels from 0.05 to 3.20 percent. The matched quick run uses
-one background and one noisy draw per level. Development uses eight
+one background and one noisy draw per level. Its 248 requests per
+method require 216 distinct fits. Development uses eight
 backgrounds and three draws. Identical control inputs can occur at several
 strengths. Consequently 5,456 development requests per method correspond
 to 4,752 distinct fits. For comparisons across families, give each family
@@ -153,6 +160,59 @@ examples showing impedance, derivative, spectrum and Cauer structure.
 
    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.six_case \
        --tier quick --out output/six-case-quick
+
+Read a comparison
+~~~~~~~~~~~~~~~~~
+
+Start with ``structure-examples.pdf``. Follow one case from the noisy synthetic
+step to the structure function. A small step error can coexist with a
+large error in the shape of the ladder. Check the signed total resistance
+error below the plots as well. A negative value means the recovered
+ladder ends too soon. The vertical scale shows the region around the
+reference capacities. A fitted curve can continue outside this view.
+
+- **Where did the resistance go?** The same pages in
+  ``individual-resistances.pdf`` show each contribution separately.
+  Adjacent time constants can share the resistance of a single process.
+  Compare their sum in the cumulative spectrum before counting peaks.
+- **How often does this happen?** Open ``focus-scores.pdf`` for a page per
+  family. Read the number of fits and failures alongside the errors.
+  The percentiles describe the spread of individual results. With only
+  one background in a quick run they cannot establish robustness on new
+  devices. These plots compare medians on distinct inputs where every
+  method supplied all five errors. The family plots in ``family-noise.pdf``
+  instead average each available error across the requested cases. A shared
+  control counts once per strength in those averages. Both reports time
+  distinct fits, including failed attempts.
+- **Did the fit recover the physical change?** In ``paired-changes.pdf``,
+  compare two independently fitted steps. An error of zero reproduces
+  the change exactly. One is the error from predicting no change at
+  all. Larger errors are possible. A missing comparison has no score.
+  The ordinary ladder has no partner.
+- **How long did it take?** The last page of ``family-noise.pdf`` plots
+  fit time against structure error. The run times in ``receipt.json``
+  also account for scoring and generating the figures.
+
+The ``focus`` folder contains shareable PNGs. Match a case identifier,
+noise level and draw to ``scores.csv``. Read ``design.json`` for solver
+settings. The detailed pair results are in ``paired_scores.csv``.
+
+To study just one or two questions, add ``--focus`` on a quick or
+development run. This example keeps the same backgrounds, noise draws
+and strength levels as the corresponding families of the full run.
+
+.. code-block:: bash
+
+   python -m benchmarks.standard_step.six_case --tier quick \
+       --focus weak line_interface --out output/weak-and-interface
+
+The other family names are ``ordinary``, ``split``, ``relocate`` and
+``terminal``. A subset average describes only the families selected.
+An ordinary-only run has no pair reports. Qualification uses the full
+set of families.
+
+Compare inversion settings
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 To compare the three slope estimators with the same long Bayesian inversion,
 and Fourier with its Hann window at 0.60, select the arms explicitly:

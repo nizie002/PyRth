@@ -49,7 +49,7 @@ class EvalDefaults:
     )
     log_time_size: int = doc_field(
         default=250,
-        doc="int: Number of points in the logarithmically spaced time array used for spectrum calculations.",
+        doc="int: Number of log-time points for the response and for grid-based inversion. Direct fits choose their own time constants.",
     )
     filter_name: str = doc_field(
         default="hann",
@@ -69,7 +69,7 @@ class EvalDefaults:
     )
     derivative_method: str = doc_field(
         default="auto",
-        doc="str: Derivative front end: auto uses LOWESS/SURE for slope-based inversion. Explicit choices are lowess_sure, covariance_lowess and monotone_spline.",
+        doc="str: How to estimate the slope before inversion. auto uses LOWESS/SURE for slope-based inversion. Choices are lowess_sure, covariance_lowess and monotone_spline. Leave auto for direct fits.",
         kw_only=True,
     )
     lowess_minimum_support: int = doc_field(
@@ -365,10 +365,10 @@ class OutputDefaults:
         default=True, doc="bool: Save the cumulative sum of the time constant spectrum."
     )
     save_diff_struc: bool = doc_field(
-        default=True, doc="bool: Save the differential structure function (dRth/dCth vs Cth)."
+        default=True, doc="bool: Save cumulative resistance (K/W) at the left endpoint and slope Delta C / Delta R in (J/K)/(K/W)."
     )
     save_cumul_struc: bool = doc_field(
-        default=True, doc="bool: Save the cumulative structure function (Rth vs Cth)."
+        default=True, doc="bool: Save cumulative resistance (K/W) and cumulative heat capacity (J/K), in that order."
     )
     save_local_resist_struc: bool = doc_field(
         default=True, doc="bool: Save local resistance structure function data."
@@ -423,11 +423,15 @@ class OutputDefaults:
     )
     save_bz: bool = doc_field(
         default=True,
-        doc="bool: Save relative thermal resistance B(z) curve (log of derivative magnitude) derived from voltage measurements.",
+        doc="bool: Save B(z), the natural log of the absolute log-time slope. Zero slope gives an undefined value.",
     )
     annotate_figures: bool = doc_field(
         default=True,
         doc="bool: Overlay concise parameter comments on exported figures.",
+    )
+    look_at_network: bool = doc_field(
+        default=False, kw_only=True,
+        doc="bool: Combine the step, fitted slope, Foster spectrum and Cauer structure in 34_network.png.",
     )
     look_at_raw_data: bool = doc_field(
         default=True, doc="bool: Generate plot of raw input data."
@@ -535,7 +539,7 @@ class OutputDefaults:
         default=False, doc="bool: Generate performance profile figure when perf_eval is enabled."
     )
     look_at_bz: bool = doc_field(
-        default=True, doc="bool: Generate plot of the relative thermal resistance B(z) log-derivative curve."
+        default=True, doc="bool: Plot B(z), the natural log of the absolute log-time slope."
     )
 
 

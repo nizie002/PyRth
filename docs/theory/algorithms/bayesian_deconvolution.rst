@@ -2,6 +2,12 @@
 
 Bayesian Deconvolution
 ======================
+Start with a thermal step and estimate its :ref:`log-time slope
+<differentiation>`. The question here is how much of the rise in
+that step comes from each possible time constant. PyRth divides the
+range of log time constants into small intervals, called bins. Each
+bin represents a possible contribution to the total resistance in K/W.
+
 One time constant contributes a broad peak to the fitted log-time slope.
 When two such peaks overlap, the observed height includes contributions
 from both. Bayesian deconvolution estimates how much resistance to assign
@@ -61,7 +67,45 @@ kernel outside the grid. Its entries can then sum to a value other than
 one. After the last update, PyRth multiplies each fitted density by
 :math:`\Delta z` **once** and stores the resistance in K/W in ``time_spec``.
 
-**Applying Bayes’ theorem**
+.. _bayesian_slope_area:
+
+How much resistance can the slope account for?
+----------------------------------------------
+
+Imagine a single branch with resistance 1 K/W and time constant 1 s.
+Its exact slope at time :math:`t` is :math:`u e^{-u}` K/W per unit
+of log time, where :math:`u=t/(1\,\mathrm{s})`. Take just 16 samples
+from :math:`z=-2` to :math:`1.75` in steps of 0.25, or about
+0.135 to 5.75 seconds. The first reading comes after some of the rise
+has already occurred. The last comes before the step has fully settled.
+
+To estimate the rise from these slopes, draw a rectangle of width
+0.25 at each sample and add their areas. PyRth assigns exactly this
+total to the bins after each successful Bayesian update. The sum of
+the resistances in ``time_spec`` is
+
+.. math::
+
+   \sum_j r_j^{(n+1)}\,\Delta z
+      =\Delta z\sum_k h_k
+      =0.25\sum_{k=0}^{15} h_k
+      \approx 0.88633\ \mathrm{K/W}.
+
+For comparison, subtracting the first exact step level from the last
+gives :math:`e^{-e^{-2}}-e^{-e^{1.75}}\approx0.87025` K/W. The
+rectangle sum uses all 16 slopes at full weight, while the two end
+times enclose only 15 intervals. Even with perfect slope samples,
+the rectangle sum, the measured rise and the full resistance can be
+three different numbers.
+
+Adding zero slopes at either end leaves the sum unchanged. More
+updates can move resistance among the bins but cannot supply the
+missing area. The :ref:`Fourier calculation on these same samples
+<fourier_single_branch>` uses a different rule for the total.
+
+How one observation is shared among time constants
+--------------------------------------------------
+
 
 At a particular sample :math:`k`, a candidate bin :math:`i` predicts
 a contribution :math:`W_{ki}r_i`. Add the contributions to get the predicted
@@ -75,8 +119,10 @@ contribution divided by the sum of all the contributions at the sample:
    q_{ik}=\frac{W_{ki}r_i^{(n)}}{h_k^{(n)}}.
 
 This is Bayes' rule for the share of the predicted signal assigned to
-bin :math:`i` given sample :math:`k`. Allocate that same share of the
-**observed** value :math:`h_k` to the bin. Summing these allocations over
+bin :math:`i` given sample :math:`k`. The shares answer a question about
+the current model. They give no confidence interval for the true
+resistance. Allocate that same share of the **observed** value
+:math:`h_k` to the bin. Summing these allocations over
 samples gives :math:`r_i^{(n+1)}=\sum_k q_{ik}h_k`. Substitute the
 fraction above and take the old bin value outside the sum to obtain the
 update below. This is the allocation in equations (1.88)--(1.92) of
@@ -307,12 +353,13 @@ uniform grid, set ``bay_solver="dense"`` or ``bay_solver="fft"`` and keep the
 data, grid and ``bay_steps`` identical. They target the same finite update
 to floating-point accuracy.
 
-**How the fast FFT implementation spends less time per update.** For a
-fixed grid, every iteration uses the same kernel and transform length.
+**How PyRth spends less time per update.** For a fixed grid, every
+iteration uses the same kernel and transform length.
 The optional compiled backend creates its FFTW plans and allocates its
 work buffers once per solve, then performs both products and the
-multiplicative update in C. It keeps the finite-window adjoint and the
-direct roundoff checks described below. An iteration still costs
+multiplicative update in C. It uses the same column sums for
+the correction and the direct roundoff checks described below.
+An iteration still costs
 :math:`O(N\log N)`. The savings come from reusing plans and buffers and
 executing the loop without calls back into Python.
 
@@ -391,8 +438,8 @@ After 1, 20 and 200 updates, the RMS error against the input slope is
 a good slope prediction distributes resistance across several neighboring
 bins. Both backends give the same curves to numerical precision here.
 This noiseless example illustrates convergence for a known spectrum.
-With a measured derivative, additional updates can also follow noise;
-the iteration count controls how far PyRth carries the inversion.
+With measured data, additional updates can also follow noise in the
+estimated slope.
 
 **Key properties**
   
@@ -408,8 +455,8 @@ the iteration count controls how far PyRth carries the inversion.
 * **Non-negativity**  
   With nonnegative data and initialization, the updates preserve nonnegativity.
   A bin initialized at zero stays zero because each update multiplies its old value.
-* **No explicit regulariser needed** – early stopping of the iterations
-  itself controls over-fitting to noise.
+* **Iteration count.** Stopping early limits how far the recovered
+  spectrum can follow small fluctuations in the measured slope.
 
 **Practical guidelines**
 

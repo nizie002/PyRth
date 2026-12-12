@@ -5,7 +5,17 @@ import pytest
 
 from PyRth.identification import direct_cauer
 from PyRth.identification import Float64Array
-from PyRth.identification.network import IdentifiedNetwork
+from PyRth.identification.network import IdentifiedNetwork, from_cauer
+
+
+def test_two_coupled_rungs_have_collective_time_constants() -> None:
+    # The two heat balances in direct_cauer.rst give the source impedance
+    # (3 + 4s) / ((1 + s)(1 + 4s)). Neither time constant equals the local RC.
+    fit = from_cauer(
+        np.array([2., 1.]), np.array([1., 2.]), choice="example", converged=True, evaluations=0,
+    )
+    np.testing.assert_allclose(fit.tau, [1., 4.], rtol=1e-13)
+    np.testing.assert_allclose(fit.mass, [1 / 3, 8 / 3], rtol=1e-13)
 
 
 def _reference(site: int = 0, factor: float = 1.) -> tuple[Float64Array, Float64Array, Float64Array]:
@@ -45,6 +55,15 @@ def test_smooth_recovers_capacity_and_resistance_in_physical_units() -> None:
     np.testing.assert_allclose(fit.capacitance, 2 * c, rtol=1e-5)
     np.testing.assert_allclose(fit.mass.sum(), 3., rtol=1e-7)
     _check_port(fit)
+
+
+def test_late_start_preserves_the_full_rise_from_already_settled_modes() -> None:
+    # The independent reference sums all 48 modes from switch-on. By 1 s
+    # the fast modes contribute about 0.1 K/W despite negligible slopes.
+    time, step, capacity = _reference(12, 10.)
+    retained = time >= 1.
+    result = direct_cauer._response(time[retained], capacity, 1.)
+    np.testing.assert_allclose(result.prediction, step[retained], atol=1e-10, rtol=0.)
 
 
 def test_noisy_uniform_density_retains_the_smooth_solution() -> None:
@@ -101,3 +120,9 @@ def test_invalid_observations_do_not_create_an_artificial_ladder() -> None:
                 fit(bad, t)
         with pytest.raises(ValueError, match="positive impedance scale"):
             fit(t, np.zeros_like(t))
+
+
+@pytest.mark.parametrize(("r", "c"), [([1.], [1., 2.]), ([1.], [0.]), ([-1.], [1.]), ([1.], [np.nan])])
+def test_invalid_ladder_cannot_be_exported_as_a_passive_spectrum(r, c):
+    with pytest.raises(ValueError, match="positive R and C"):
+        from_cauer(np.array(r), np.array(c), choice="invalid", converged=True, evaluations=1)

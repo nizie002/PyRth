@@ -16,6 +16,7 @@ import scipy.interpolate as interp
 from .._estimator_strategies import bootstrap_spectrum_axis
 from .transient_base_fig import StructureFigure
 from . import figure_comments
+from .network_figure import capacity_segments
 
 
 class VoltageFigure(StructureFigure):
@@ -158,7 +159,7 @@ class BzFigure(StructureFigure):
         self.init_axes(
             r"Log magnitude of the fitted slope, $B(z)=\ln |h(z)|$",
             r"time, $t$, in s",
-            r"logarithmic derivative, $B(z)$",
+            r"Log of the absolute slope, $B(z)$",
         )
 
     def plot_module_data(self, module):
@@ -232,23 +233,10 @@ class TimeSpecFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
-        self.ax.semilogx(
-            np.exp(module.crop_log_time),
-            module.crop_time_spec,
-            label=module.label,
-            lw=0.7,
-            ms=3.0,
-            marker="o",
-            color=self.next_color(),
-        )
-        self.ax.semilogx(
-            np.exp(module.crop_log_time),
-            module.crop_time_spec,
-            lw=0.0,
-            ms=2.0,
-            marker="o",
-            color=self.same_color(),
-        )
+        tau = np.exp(module.crop_log_time)
+        color = self.next_color()
+        self.ax.vlines(tau, 0, module.crop_time_spec, color=color, lw=1.0)
+        self.ax.semilogx(tau, module.crop_time_spec, "o", ms=3, color=color, label=module.label)
 
     def build_comment(self, module, plot_key: str | None = None) -> str:
         mode = getattr(module, "selected_deconv_mode", None) or getattr(module, "deconv_mode", "unknown")
@@ -264,19 +252,17 @@ class SumTimeSpecFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
-        self.ax.semilogx(
-            np.exp(module.log_time_pad),
-            module.sum_time_spec,
-            label="spect." + module.label,
-            lw=1.0,
-            ms=1.5,
-            color=self.next_color(),
-        )
+        tau = np.exp(module.log_time_pad)
+        if tau.size:
+            self.ax.semilogx(
+                np.r_[.8 * tau[0], tau, 1.25 * tau[-1]],
+                np.r_[0., module.sum_time_spec, module.sum_time_spec[-1]],
+                label=module.label, drawstyle="steps-post", lw=1.0, color=self.next_color(),
+            )
 
 
 class CumulStrucFigure(StructureFigure):
     def setup_axes(self):
-        self.ax.set_ylim(1e-6, 1e5)
         self.init_axes(
             "Cumulative structure function",
             r"cumulative thermal resistance, $R_\Sigma$, in K$\cdot$ W$^{-1}$",
@@ -284,28 +270,19 @@ class CumulStrucFigure(StructureFigure):
         )
 
     def plot_module_data(self, module):
-        sliced = np.where(module.int_cau_cap <= 1e4)
-
-        int_cau_res_sliced = module.int_cau_res[sliced]
-        int_cau_cap_sliced = module.int_cau_cap[sliced]
-
+        color = self.next_color()
         self.ax.semilogy(
-            int_cau_res_sliced,
-            int_cau_cap_sliced,
-            color=self.next_color(),
-            label="struc." + module.label,
-            linewidth=1.0,
-            markersize=1.5,
-            marker="o",
+            *capacity_segments(module.int_cau_res, module.int_cau_cap),
+            color=color, label=module.label, linewidth=1.0,
         )
+        self.ax.semilogy(module.int_cau_res, module.int_cau_cap, "o", color=color, markersize=2)
 
 
 class DiffStrucFigure(StructureFigure):
     def setup_axes(self):
-        self.ax.set_ylim(1e-5, 1e5)
         self.init_axes(
             "Differential structure function",
-            r"thermal resistance, $R$, in K$\cdot$ W$^{-1}$",
+            r"cumulative thermal resistance, $R_\Sigma$, in K/W",
             r"differential slope, $\Delta C_\Sigma/\Delta R_\Sigma$, in (J/K)/(K/W)",
         )
 
@@ -316,7 +293,7 @@ class DiffStrucFigure(StructureFigure):
             int_cau_res_sliced,
             module.diff_struc,
             color=self.next_color(),
-            label="dif. struc." + module.label,
+            label=module.label,
             marker="o",
             markersize=2,
             linewidth=1.0,
@@ -336,7 +313,7 @@ class LocalResistFigure(StructureFigure):
             (module.int_cau_cap),
             module.cau_res,
             color=self.next_color(),
-            label="local_res." + module.label,
+            label="Section resistance " + module.label,
             marker="o",
             markersize=2,
             linewidth=1.0,
@@ -345,7 +322,6 @@ class LocalResistFigure(StructureFigure):
 
 class LocalGradientFigure(StructureFigure):
     def setup_axes(self):
-        self.ax.set_xlim(1e-5, 1e2)
         self.init_axes(
             "Local gradient diagram",
             r"cumulative thermal capacity, $C_\Sigma$, in J$\cdot$ K$^{-1}$",
@@ -357,7 +333,7 @@ class LocalGradientFigure(StructureFigure):
             module.int_cau_cap,
             module.cau_res / module.cau_cap,
             color=self.next_color(),
-            label="local_grad." + module.label,
+            label="Resistance per heat capacity " + module.label,
             marker="o",
             markersize=2,
             linewidth=1.0,
@@ -377,7 +353,7 @@ class TheoCStrucFigure(StructureFigure):
             module.theo_int_cau_res,
             module.theo_int_cau_cap,
             color=self.next_color(),
-            label="opt. struc." + module.label,
+            label="Model structure " + module.label,
             linewidth=3.0,
         )
 
@@ -395,7 +371,7 @@ class TheoDiffStrucFigure(StructureFigure):
             module.theo_int_cau_res[:-1],
             module.theo_diff_struc,
             color=self.next_color(),
-            label="theo diff struc." + module.label,
+            label="Model slope " + module.label,
             marker="o",
             markersize=3,
             linewidth=1.0,
@@ -414,7 +390,7 @@ class TheoLocalResistFigure(StructureFigure):
         self.ax.semilogy(
             module.theo_int_cau_res,
             module.theo_int_cau_cap,
-            label="opt. struc.",
+            label="Model structure ",
             linewidth=3.0,
         )
 
@@ -433,7 +409,7 @@ class TheoTimeConstFigure(StructureFigure):
             module.theo_time_const,
             marker="o",
             color=self.next_color(),
-            label="opt. spect." + module.label,
+            label="Model spectrum " + module.label,
             linewidth=1.0,
             markersize=1.5,
         )
@@ -452,10 +428,10 @@ class TheoSumTimeConstFigure(StructureFigure):
 
         self.ax.semilogx(
             np.exp(module.theo_log_time),
-            sum_theo_time_spec,
+            sum_theo_time_spec, drawstyle="steps-post",
             marker="o",
             color=self.next_color(),
-            label="theo. int. spec. " + module.label,
+            label="Cumulative spectrum " + module.label,
             linewidth=1.0,
             markersize=1.5,
         )
@@ -475,7 +451,7 @@ class TheoImpDerivFigure(StructureFigure):
             module.theo_imp_deriv,
             linewidth=1.5,
             color=self.next_color(),
-            label="theo. deriv. " + module.label,
+            label="Model slope " + module.label,
             markersize=1.5,
         )
 
@@ -493,7 +469,7 @@ class TheoImpFigure(StructureFigure):
             np.exp(module.theo_log_time),
             module.theo_impedance,
             linewidth=1.5,
-            label="theo. imp. " + module.label,
+            label="Model impedance " + module.label,
             color=self.next_color(),
         )
 
@@ -514,7 +490,7 @@ class BackwardsImpDerivFigure(StructureFigure):
             np.exp(module.response_log_time),
             module.imp_deriv_interp,
             linewidth=1.0,
-            label="orig. deriv. " + module.label,
+            label="Input slope " + module.label,
             markersize=0.0,
             color='blue',
         )
@@ -523,7 +499,7 @@ class BackwardsImpDerivFigure(StructureFigure):
             module.back_imp_deriv,
             linewidth=0.0,
             marker="o",
-            label="backwards deriv. " + module.label,
+            label="Network slope " + module.label,
             markersize=1.5,
             color='lightblue',
         )
@@ -538,7 +514,7 @@ class BackwardsImpDerivFigure(StructureFigure):
             difference,
             linewidth=0.75,
             marker="x",
-            label="diff. (back - orig) " + module.label,
+            label="Network minus input " + module.label,
             markersize=1.5,
             color='red',
         )
@@ -568,7 +544,7 @@ class BackwardsImpFigure(StructureFigure):
             linewidth=0.0,
             marker="o",
             markersize=1.0,
-            label="orig. imp. " + module.label,
+            label="Input impedance " + module.label,
             color='blue',
         )
         self.ax.semilogx(
@@ -577,7 +553,7 @@ class BackwardsImpFigure(StructureFigure):
             linewidth=0.0,
             marker="x",
             markersize=2.0,
-            label="backwards imp. " + module.label,
+            label="Network impedance " + module.label,
             color='lightblue',
         )
         self.ax.tick_params(axis='y', labelcolor='blue')
@@ -613,7 +589,7 @@ class BackwardsImpFigure(StructureFigure):
                 linewidth=0.75,
                 marker="s",
                 markersize=1.5,
-                label="diff. (back - orig) " + module.label,
+                label="Network minus input " + module.label,
                 color='red',
             )
 
@@ -636,7 +612,7 @@ class TheoBackwardsImpFigure(StructureFigure):
             linewidth=3,
             marker="o",
             markersize=0.0,
-            label="Bay. imp." + module.label,
+            label="Initial network " + module.label,
             zorder=5,
         )
         self.ax.semilogx(
@@ -645,7 +621,7 @@ class TheoBackwardsImpFigure(StructureFigure):
             linewidth=3,
             marker="o",
             markersize=0.0,
-            label="opt. imp." + module.label,
+            label="Optimized model " + module.label,
             zorder=10,
         )
         self.ax.semilogx(
@@ -654,7 +630,7 @@ class TheoBackwardsImpFigure(StructureFigure):
             linewidth=0.0,
             marker="o",
             markersize=6,
-            label="meas. imp." + module.label,
+            label="Measured step " + module.label,
             zorder=0,
             fillstyle="none",
         )
@@ -768,7 +744,7 @@ class BootZCurveFigure(StructureFigure):
             module.boot_imp_av,
             linewidth=1.5,
             markersize=0.0,
-            label="median imp." + module.label,
+            label="Median impedance " + module.label,
             color=self.next_color(),
         )
         self.ax.fill_between(
@@ -795,7 +771,7 @@ class BootDerivFigure(StructureFigure):
             module.boot_deriv_av,
             linewidth=1.5,
             markersize=0.0,
-            label="median deriv." + module.label,
+            label="Median slope " + module.label,
             color=self.next_color(),
         )
         self.ax.fill_between(
@@ -823,7 +799,7 @@ class BootTimeSpecFigure(StructureFigure):
             module.boot_time_spec_av,
             linewidth=1.5,
             markersize=0.0,
-            label="median spect." + module.label,
+            label="Median spectrum " + module.label,
             color=self.next_color(),
         )
         self.ax.fill_between(

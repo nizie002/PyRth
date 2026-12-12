@@ -134,3 +134,43 @@ def test_bayesian_iteration_count_is_locked_and_used(background):
     assert row["status"] == "ok" and row["bay_steps"] == 7
     assert "7 Bayesian" in method_caption([row])
     assert fit.tau.size != longer.therm_resist_fost.size or not np.allclose(fit.mass, longer.therm_resist_fost)
+
+
+def test_focus_keeps_both_sides_and_full_run_input_hashes(tmp_path):
+    import csv
+    from benchmarks.standard_step.six_case import run
+
+    tier = get_tier("quick", None, None)
+    full, focus = tmp_path / "all", tmp_path / "subset"
+    run(full, tier, prepare=True)
+    design = run(focus, tier, focus=("weak",), prepare=True)
+    assert design["logical_fits_per_method"] == 2 * 3 * 8
+    for name in ("cases.csv", "inputs.csv", "strengths.csv"):
+        with (full / name).open() as file:
+            expected = [r for r in csv.DictReader(file)
+                        if r.get("family") == "weak" or "-weak-" in r.get("case_id", "")]
+        with (focus / name).open() as file:
+            assert list(csv.DictReader(file)) == expected
+        assert expected
+    for invalid_tier, panel in [(get_tier("qualification", 4173, 10), "six_case"), (tier, "graded")]:
+        with pytest.raises(ValueError, match="Family selection"):
+            run(tmp_path / "invalid", invalid_tier, panel=panel, focus=("weak",), prepare=True)
+
+
+def test_review_keeps_truth_and_marks_an_unavailable_fit(background):
+    from benchmarks.standard_step.six_case_review import _individual_resistances, select_examples
+
+    case = next(c for c in background[0] if c.case_id == "00-03-weak-1")
+    rows = [dict(method=method, family=case.family, background=0, strength_mkw=3, side=1,
+                 noise_percent=.5, draw=0, input_id="fixed", status=status)
+            for method, status in [("ridge", "ok"), ("bounded_refit", "failed")]]
+    failure = [dict(row, noise_percent=3.2, input_id="failure") for row in rows]
+    rows[1]["status"] = "ok"
+    assert select_examples("quick", rows + failure) == ("fixed", "failure")
+    page = _individual_resistances(case, ["ridge", "bounded_refit"], {("failure", "ridge"): case},
+                                   "failure", "Weak mode", (.5 * min(case.tau), 2 * max(case.tau)))
+    for axis in page.axes[:2]:
+        tau, weights = axis.lines[0].get_data()
+        np.testing.assert_array_equal(tau, case.tau[case.mass > 0])
+        assert sum(weights) == pytest.approx(case.total)
+    assert "no output" in page.axes[2].get_title()

@@ -2,7 +2,8 @@
 
 <img src="assets/images/logo.png" alt="PyRth" width="300"/>
 
-PyRth identifies thermal RC networks from a measured power-step response.
+PyRth estimates how a device heats up or cools down after a change in power.
+It represents the heat path with thermal resistances and heat capacities.
 It can estimate a Foster spectrum and convert it into a Cauer ladder, or fit
 the ladder directly. Both give a step response, a derivative, a spectrum and
 cumulative and differential structure functions. You can also use a fitted network to predict the
@@ -40,6 +41,13 @@ print(model.total_resistance, model.reconstruction_rmse)  # Both in K/W
 print(model.step_fit_choice, model.structure_source)
 print(model.cau_res)  # Thermal resistance of each Cauer section in K/W
 ```
+
+[Run a worked example](docs/examples/first_steps.py) with two known time
+constants. [Follow the numbers](docs/first_steps.rst) from the supplied
+step to the thermal network. To export this view for your own data, set
+`"look_at_network": True` in the dictionary and call `analysis.save_figures()`.
+
+![Two time constants produce one broad slope peak and two equal steps in the cumulative spectrum](docs/_static/first-step-network.png)
 
 Choose a physical description by adding one `deconv_mode` to the dictionary.
 
@@ -93,7 +101,15 @@ python -m benchmarks.standard_step.six_case --tier quick --panel six_case \
   --out output/v2-six
 ```
 
-Repeat with `--panel graded`, `--panel device` or `--panel spreading` and a
+Open `structure-examples.pdf` for the four views of each selected fit
+and `individual-resistances.pdf` for its individual Foster weights.
+Use `focus-scores.pdf` for errors by family, `paired-changes.pdf` for
+recovery of each physical change, and `family-noise.pdf` for the noise
+curves and timing comparison. The `focus/` directory contains PNGs.
+For a smaller comparison add `--focus weak line_interface` to the six-case
+command and choose a new output directory.
+
+Repeat the full command with `--panel graded`, `--panel device` or `--panel spreading` and a
 different output directory for each. These are separate synthetic checks.
 
 ## Benchmark data wanted

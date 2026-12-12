@@ -353,3 +353,18 @@ def test_native_bootstrap_residual_width_on_a_narrow_histogram(high):
     width = fit_bootstrap_residual(output, residual, np.zeros_like(residual))
     assert width == (high - .05) / 2
     assert output.hist.sum() == len(residual)
+
+
+@pytest.mark.parametrize("spacing", ["independent", "equal", "unequal"])
+def test_covariance_weighting_matches_explicit_sample_correlations(spacing):
+    from PyRth.identification.smoothing import apply_ou
+
+    # A level average and two slope contrasts see different noise variances.
+    rows = np.array([[.25, .25, .25, .25], [-1., 1., 0., 0.], [0., 0., -1., 1.]])
+    sigma = np.array([.02, .04, .03, .06])
+    x = np.array([0., .1, .6, 2.]) if spacing == "unequal" else np.arange(4.)
+    rho = 0. if spacing == "independent" else .85
+    steps = rho ** np.diff(x) if spacing == "unequal" else None
+    covariance = np.outer(sigma, sigma) * rho ** np.abs(x[:, None] - x[None, :])
+    actual = apply_ou(rows, sigma, rho, steps)
+    np.testing.assert_allclose(actual, rows @ covariance, atol=1e-16)
