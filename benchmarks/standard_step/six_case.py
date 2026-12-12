@@ -19,14 +19,15 @@ import numpy as np
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from PyRth import Evaluation, transient_engine
-from PyRth._step_auto import select_ridge_penalty
+from PyRth.identification.ridge import select_ridge_penalty
 
 from .ridge_reference import MISSING, write
 from .six_case_design import (
-    GENERATION_SEEDS, NATIVE_SAMPLES, NOISE_PERCENT, STRENGTHS_MKW,
+    GENERATION_SEEDS, NATIVE_SAMPLES, NOISE_PERCENT,
     Curves, Network, array_digest, build_background, modal_response, observation, observation_labels,
 )
 from .six_case_scores import CAP_LIMIT, PORT_TOLERANCE, score_fit, score_pair
+from .six_case_panels import DEVICES, PANELS, supplemental_cases
 
 DEFAULT_METHODS = ("bounded_refit", "ridge", "lowess_sure")
 METRICS = (
@@ -40,6 +41,9 @@ COMMON = dict(
     look_at_backwards_impedance=False, look_at_backwards_imp_deriv=False,
 )
 SETTINGS = {
+    "adaptive_foster": dict(deconv_mode="adaptive_foster"),
+    "smooth_cauer": dict(deconv_mode="smooth_cauer"),
+    "generalized_cauer": dict(deconv_mode="generalized_cauer"),
     "bounded_refit": dict(deconv_mode="bounded_refit", ridge_observability_weighted=False),
     "ridge": dict(deconv_mode="ridge", ridge_penalty=None, ridge_observability_weighted=False),
     "fourier": dict(deconv_mode="fourier", derivative_method="lowess_sure", lowess_minimum_support=12,
@@ -136,6 +140,10 @@ def fit_physical_case(job, *, bay_steps=1_000):
             row.update(
                 selected_deconv_mode=run.selected_deconv_mode,
                 selected_derivative_method=run.selected_derivative_method,
+                step_fit_choice=getattr(run, "step_fit_choice", None),
+                step_fit_converged=getattr(run, "step_fit_converged", None),
+                step_fit_evaluations=getattr(run, "step_fit_evaluations", None),
+                structure_source=run.structure_source,
                 candidate_foster=getattr(run, "step_fit_seed_grid_size", None) or len(run.time_spec),
                 fitted_foster_before_cut=len(run.time_spec),
                 step_offset=run.step_offset,
@@ -146,11 +154,10 @@ def fit_physical_case(job, *, bay_steps=1_000):
             if run.step_offset != 0.:
                 raise AssertionError("The step workflow must preserve the physical zero.")
             row.update(score_fit(case, data, curves))
-            capped = False
+            capped = row["step_fit_converged"] is not None and not row["step_fit_converged"]
             if method == "bounded_refit":
                 if network.tau.max() > case.time[-1] * (1 + 1e-12):
                     raise AssertionError("A bounded-refit pole exceeded the acquisition end.")
-                capped = not run.step_fit_converged
                 row["refit_evaluations"] = run.step_fit_evaluations
             row["status"] = "iteration_limit" if capped else "ok"
             if not capped:
@@ -254,7 +261,7 @@ def source_digest():
     root = Path(__file__).resolve().parents[2]
     sources = [*sorted((root / "PyRth").rglob("*.py")), *sorted((root / "PyRth").rglob("*.c")),
                *sorted(Path(__file__).resolve().parent.glob("six_case*.py")),
-               Path(__file__).with_name("ridge_reference.py")]
+               Path(__file__).with_name("ridge_reference.py"), DEVICES]
     return {str(path.relative_to(root)): sha256(path.read_bytes()).hexdigest() for path in sources}
 
 
@@ -286,7 +293,7 @@ def output_json(path, data):
     path.write_text(json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="ascii")
 
 
-def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, required_lock=None):
+def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, panel="six_case", prepare=False, required_lock=None):
     """Build the frozen roster, run all requested arms and inspect matched results."""
     start = perf_counter()
     if workers < 1:
@@ -298,10 +305,14 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, require
 
     cases, effects = {}, []
     with threadpool_limits(limits=1):
-        for background in range(tier.backgrounds):
-            block_cases, block_effects = build_background(tier.seed, background)
-            cases.update((case.case_id, case) for case in block_cases)
-            effects.extend(block_effects)
+        if panel == "six_case":
+            for background in range(tier.backgrounds):
+                block_cases, block_effects = build_background(tier.seed, background)
+                cases.update((case.case_id, case) for case in block_cases)
+                effects.extend(block_effects)
+        else:
+            block_cases, effects = supplemental_cases(panel, tier.name)
+            cases = {case.case_id: case for case in block_cases}
     hashes = {case_id: truth_digest(case) for case_id, case in cases.items()}
     unique_cases = {}
     representatives = {}
@@ -322,9 +333,10 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, require
         for (noise, draw), input_id in zip(labels, input_hashes[representative], strict=True)
     ]
     lock = dict(
-        tier=asdict(tier), requested_methods=list(methods), workers=workers, threads_per_worker=1,
+        panel=panel, tier=dict(asdict(tier), backgrounds=len({c.background for c in cases.values()})),
+        requested_methods=list(methods), workers=workers, threads_per_worker=1,
         native_samples=NATIVE_SAMPLES, noise_percent=list(NOISE_PERCENT),
-        strengths_mkw=list(STRENGTHS_MKW), common_options=COMMON,
+        strengths_mkw=sorted({c.strength_mkw for c in cases.values() if c.strength_mkw}), common_options=COMMON,
         method_options={method: method_options(method, tier.bay_steps) for method in methods},
         sure_sigma_rule="native log-time interpolation residual MAD, multiplier 1, floor 1e-10 * range",
         published_capacitance_limit=CAP_LIMIT, converter_relative_tolerance=PORT_TOLERANCE,
@@ -392,7 +404,8 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, require
                 ))
 
     write(out / "scores.csv", rows)
-    write(out / "paired_scores.csv", list(pair_results(cases, methods, tier.draws, by_case)))
+    if panel == "six_case":
+        write(out / "paired_scores.csv", list(pair_results(cases, methods, tier.draws, by_case)))
     family_noise = list(summarize(rows, ("method", "family", "noise_percent")))
     write(out / "family_noise.csv", family_noise)
     write(out / "macro.csv", list(summarize_families(family_noise)))
@@ -408,7 +421,7 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, require
         timing["accounted_seconds"] = timing["wall_seconds"] + shared
         timing["within_target"] = timing["accounted_seconds"] <= tier.target_seconds
     receipt = dict(
-        tier=tier.name, target_seconds_per_method=tier.target_seconds, methods=timings,
+        panel=panel, tier=tier.name, target_seconds_per_method=tier.target_seconds, methods=timings,
         roster_seconds=prepared_seconds, aggregate_seconds=aggregate_seconds,
         review_seconds=review_seconds, total_wall_seconds=perf_counter() - start,
     )
@@ -418,6 +431,7 @@ def run(out, tier, methods=DEFAULT_METHODS, workers=3, *, prepare=False, require
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--panel", choices=PANELS, default="six_case", help="Score one independent roster.")
     parser.add_argument("--tier", choices=("quick", "development", "qualification"), default="quick")
     parser.add_argument("--out", required=True, type=Path, help="New directory for all benchmark results.")
     parser.add_argument("--workers", type=int, default=3, help="One native library thread per worker.")
@@ -431,7 +445,7 @@ def main():
     try:
         tier = get_tier(args.tier, args.seed, args.backgrounds, args.bay_steps)
         receipt = run(args.out, tier, tuple(args.methods), args.workers,
-                      prepare=args.prepare_only, required_lock=args.lock)
+                      panel=args.panel, prepare=args.prepare_only, required_lock=args.lock)
         print(f"Wrote {args.tier} benchmark to {args.out}")
         if not args.prepare_only:
             for method, result in receipt["methods"].items():

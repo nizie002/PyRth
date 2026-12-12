@@ -181,26 +181,22 @@ class CSVExporter(BaseExporter):
 
     def time_spec_data_handler(self, module):
         """Export time-constant spectrum and optional cumulative sum/back projections."""
-        saved = [
-            self.save_csv(
-                module.save_back_impedance,
-                self.construct_filename(module, "back_impedance", prefix="200"),
-                np.exp(module.response_log_time),
-                module.back_imp,
-            ),
-            self.save_csv(
-                module.save_back_derivative,
-                self.construct_filename(module, "back_derivative", prefix="201"),
-                np.exp(module.response_log_time),
-                module.back_imp_deriv,
-            ),
-            self.save_csv(
-                module.save_time_spec,
-                self.construct_filename(module, "time_spec", prefix="202"),
-                np.exp(module.log_time_pad),
-                module.time_spec,
-            ),
-        ]
+        saved = []
+        if module.save_back_impedance:
+            saved.append(self.save_csv(
+                True, self.construct_filename(module, "back_impedance", prefix="200"),
+                np.exp(module.response_log_time), module.back_imp,
+            ))
+        if module.save_back_derivative:
+            saved.append(self.save_csv(
+                True, self.construct_filename(module, "back_derivative", prefix="201"),
+                np.exp(module.response_log_time), module.back_imp_deriv,
+            ))
+        if module.save_time_spec:
+            saved.append(self.save_csv(
+                True, self.construct_filename(module, "time_spec", prefix="202"),
+                np.exp(module.log_time_pad), module.time_spec,
+            ))
 
         if module.save_sum_time_spec:
             saved.append(

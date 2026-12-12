@@ -77,6 +77,7 @@ class Identify:
     power_step: float = 1.0
     optical_power: float = 0.0
     grid_size: int = 250
+    deconv_mode: str = "ridge"
     _measurement: _Snapshot = field(init=False, repr=False)
     _calibration: _Snapshot | None = field(init=False, repr=False, default=None)
 
@@ -235,9 +236,10 @@ def _identify(node: Identify) -> Identification:
         "power_step": node.power_step,
         "optical_power": node.optical_power,
         "log_time_size": node.grid_size,
+        "deconv_mode": node.deconv_mode,
     }, StructureParameters())
     # StructureFunction configures the ambient MPFR context for legacy callers.
-    # This graph uses Lanczos and restores the caller's precision even on failure.
+    # This graph restores the caller's precision even on failure.
     context = gmpy2.get_context()
     precision = context.precision
     try:

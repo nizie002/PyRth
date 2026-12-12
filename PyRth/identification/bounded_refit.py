@@ -6,8 +6,9 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import softmax
 
-from ._derivative import Array, Float64Array
-from ._step_fit import FosterFit, ridge_fit
+from . import Array, Float64Array
+from .response import FosterFit
+from .ridge import ridge_fit
 
 
 MIN_SHIFT, MAX_SHIFT = -.4, .4

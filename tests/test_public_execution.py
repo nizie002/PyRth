@@ -15,6 +15,8 @@ from PyRth._evaluation_graph import Execution, Plan
     [
         ("standard_module", {"only_make_z": True}, ("STANDARD",)),
         ("standard_module", {"save_back_impedance": True}, ("STANDARD", "BACKWARD_IMPEDANCE")),
+        ("standard_module", {"save_back_derivative": True}, ("STANDARD", "BACKWARD_IMPEDANCE")),
+        ("standard_module", {}, ("STANDARD",)),
         ("optimization_module", {}, ("OPTIMIZATION", "STANDARD")),
         (
             "temperature_prediction_module", {"evaluation_type": "optimization"},
@@ -55,7 +57,8 @@ def test_public_workflows_execute_parent_and_child_plans(method, overrides, plan
         theo_resistances=[2.], theo_capacitances=[0.1],
         struc_init_method="x_sampling", opt_model_layers=2,
         power_data=np.array([[0., 1.], [2., 1.]]), repetitions=2, random_seed=193,
-        save_back_impedance=False, look_at_backwards_imp_deriv=False, look_at_backwards_impedance=False,
+        save_back_impedance=False, save_back_derivative=False,
+        look_at_backwards_imp_deriv=False, look_at_backwards_impedance=False,
     )
     evaluation = Evaluation()
     result = getattr(evaluation, method)({**options, **overrides})

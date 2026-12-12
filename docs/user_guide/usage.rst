@@ -48,6 +48,14 @@ uses those same numbers to explain what the standard fit minimizes.
   resistance against the native measurements, with time constants bounded
   by the last observed time. See :ref:`bounded_free_total_refit` for the fit
   and its convergence diagnostics.
+- **Discrete modes or a diffusion line.** Set ``deconv_mode="adaptive_foster"``
+  to compare up to eight movable poles with a uniform line and a two-section
+  line. Inspect ``step_fit_choice`` for ``movable``, ``uniform`` or
+  ``two_section``. See :ref:`adaptive_foster`.
+- **Distributed heat path.** Set ``deconv_mode="smooth_cauer"`` to fit a
+  positive 48-rung ladder with smooth heat capacity per unit resistance.
+  The experimental ``"generalized_cauer"`` allows up to two changes in
+  that profile. See :ref:`direct_cauer`.
 - **Classical network identification by deconvolution (NID).** Set
   ``deconv_mode="bayesian"`` to use LOWESS/SURE with Bayesian inversion.
   You can select the derivative explicitly with
@@ -76,6 +84,27 @@ instance from an explicit derivative method back to ridge, set both
 slope analytically from its Foster fit. A fresh ``Evaluation`` already uses
 these settings.
 
+For all three new modes, keep the supplied impedance levels and elapsed
+times, even when the first samples are missing. Use the same public call
+for each fit. For example, with a two-column array named ``data``,
+
+.. code-block:: python
+
+   from PyRth import Evaluation
+
+   model = Evaluation().standard_module(dict(data=data, deconv_mode="adaptive_foster"))
+   z, slope = model.predict_step(data[:, 0])
+   print(model.step_fit_choice, model.step_fit_converged, model.step_fit_evaluations)
+   print(model.total_resistance, model.reconstruction_rmse)
+   print(model.structure_source)
+
+``total_resistance`` sums the retained Foster resistances.
+``reconstruction_rmse`` measures the step error on the input samples.
+Both have units of K/W. Neither tests the interior structure.
+``structure_source`` reports the converter used, ``"direct"`` for an
+already fitted ladder or line, and ``None`` when no structure was requested.
+``struc_method`` selects a converter only when conversion is needed.
+
 To fit only the step and spectrum, set ``calc_struc=False``. The returned
 model's ``predict_step(times)`` evaluates the fitted step and
 :math:`dZ/d\ln t` at positive times in seconds. Use ``native=True`` to
@@ -95,11 +124,13 @@ Measured replicas retain the reference ridge level policy. A converted trace
 that fitted a constant continues to fit that constant in each replica.
 Replicas from theoretical impedance use zero impedance at the step origin.
 Measured bootstrap with ridge, bounded refit, compact Foster,
+adaptive Foster, smooth Cauer, generalized Cauer,
 covariance-aware LOWESS or monotone spline uses the standard deviation
 of the fitted residuals to draw independent Gaussian noise. With
 LOWESS/SURE, PyRth fits that noise width to the residual histogram.
 The resulting intervals describe that noise model.
-Compact fits put replica pole masses on a common axis for spectral
+Fits with movable or ladder-derived poles put replica pole masses on a common
+axis for spectral
 percentiles and keep each replica's native Foster network for prediction.
 See :ref:`step_estimators` for the equations and penalty rule.
 

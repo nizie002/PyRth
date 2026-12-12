@@ -84,7 +84,7 @@ Scoring the fit and the recovered change
   capacitance on 5--95 percent of the common truth resistance. The terminal
   case has a scalar change in K/W.
 
-The runner compares ridge with a noise-selected penalty, bounded free-total
+By default the runner compares ridge with a noise-selected penalty, bounded free-total
 refit and LOWESS/SURE on 250 requested log bins. Quick runs use 1,000
 Bayesian updates for regression checks. Development and qualification use
 100,000 updates for structure comparisons. Set ``--bay-steps`` to compare a
@@ -93,7 +93,7 @@ figure captions record the count. The Bayesian front end uses
 ``lowess_minimum_support=12``. It estimates the noise standard deviation
 from the native step with the :ref:`same noise estimate used by ridge
 <ridge_penalty_selection>` and passes it in K/W as ``expected_var``. All
-methods use the same Lanczos converter. The 100,000- and 500,000-update rows below
+three use the same Lanczos converter. The 100,000- and 500,000-update rows below
 come from a separate matched iteration-length study.
 
 The quick and development rosters use independent backgrounds. Each
@@ -175,3 +175,118 @@ settings, ``--lock`` pointing to that file, and a new output directory.
 Each method fits 85 observations per distinct physical curve at that tier
 (one clean control plus twelve draws at each of seven noise levels).
 The runner's ``--help`` lists the seed, worker and output options.
+
+Comparing direct structure fits
+-------------------------------
+
+The three additional methods use the same public standard workflow. Run
+each panel in a new directory so the six-case average keeps its original
+family weights.
+
+.. code-block:: bash
+
+   for panel in six_case graded device spreading
+   do
+       OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.six_case \
+           --tier quick --panel "$panel" --out "output/quick-$panel" \
+           --methods adaptive_foster smooth_cauer generalized_cauer bounded_refit ridge lowess_sure
+   done
+
+* ``adaptive_foster`` compares movable poles, a uniform line and a
+  two-section line. The pole solution uses Lanczos. A winning line supplies
+  its own discretized ladder.
+* ``smooth_cauer`` fits a positive ladder with smooth log capacity density.
+  ``generalized_cauer`` also tests localized jumps in that density. Both
+  return their fitted ladders directly.
+
+Read ``step_fit_choice`` and ``structure_source`` in ``scores.csv`` to see
+which model and structure were actually used. The 250 requested log points
+do not fix the number of poles or rungs. Each fit must pass the same
+complex-port check. An explicit false ``step_fit_converged`` marks a
+returned fit at its iteration limit. Its scores remain available, while
+``fixed_cauer_strict`` charges the full missing penalty of :math:`\ln 100`
+as it does for a failed fit. A blank flag means no convergence flag was
+reported. Check counts in ``receipt.json`` for distinct fits.
+
+Supplementary development panels
+---------------------------------
+
+These are synthetic stress tests. Each quick run uses a subset of the
+development structures with separate noise draws. Keep the two tiers
+together as development evidence. The supplementary panels have no
+qualification tier. Each physical curve gets a clean control and the same
+seven noise levels as the six-case roster, with one draw per level for
+quick and three for development.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Panel
+     - Curves per background
+     - Quick backgrounds / fits per method
+     - Development backgrounds / fits per method
+   * - Graded
+     - 19
+     - 1 / 152
+     - 6 / 2,508
+   * - Device-shaped stacks
+     - 8
+     - 2 / 128
+     - 14 / 2,464
+   * - Heat-spreading controls
+     - 4
+     - 2 / 64
+     - 14 / 1,232
+
+**Graded ladders.** Starting with 32, 40, 48, 56, 64 or 80 rungs, plant an
+upward or downward change in :math:`dC/dR` at 20, 50 or 75 percent of
+total resistance. Localize the jump with a Gaussian envelope and rescale
+to preserve total capacitance. Every link resistance stays fixed. Tune
+the amplitude for 1, 3 or 9 mK/W clean-step RMS against the shared smooth
+control. The control is scored once. Within a site and direction the same
+standardized noise is used across strengths.
+
+**Device-shaped stacks.** Fit a synthetic background of two to five
+uniform distributed sections to one trace per device in the v2.0.0
+measured corpus. Alternate conditions in manifest order within each
+source. Fit the original impedance levels by bounded least squares with
+zero offset. Prefer a shorter cascade by charging 0.035 percentage points
+of relative RMS for each section beyond two. The frozen inputs in
+``benchmarks/standard_step/six_case_devices.json`` list the trace, clock
+limits, section pairs (K/W, J/K), slab capacity and three radius ratios.
+The quick subset uses Gong Ga2O3 B and Hu F2. These fits provide plausible
+shapes. The internals of the measured devices remain unknown.
+
+For fractional distance :math:`u` through a section, let the radius
+relative to the inlet be :math:`1+(g-1)u`. Resistance per length is
+inversely proportional to area and capacity per length is proportional
+to area. Compare the straight stack with widening at the source, widening
+in the most resistive deeper section and widening followed by constriction.
+Widening uses :math:`g=2` and constriction uses :math:`g=0.6`. Preserve
+section totals except for the fixed-material variant, where widening the
+deeper section halves its resistance and multiplies its capacity by
+:math:`7/3`. Three further variants taper the most resistive section to
+produce the 1, 3 and 9 mK/W continuum contrasts.
+
+**Heat-spreading controls.** Match only the stack resistance and half-rise
+time with a uniform slab. Compare that slab with widening, constriction
+and an abrupt two-section control with equal resistances and a 20/80
+capacity split. Both device-based panels use a 720-cell heat balance with
+an isothermal sink. Integrate inverse area on each link and area on the
+adjacent half cells at each node. Extend only the synthetic clock to the
+terminal plateau. The scored truth is the finite ladder. Discretization
+changes the matched contrasts by less than 0.00025 mK/W.
+
+Each supplementary panel reports per-fit errors, examples and a separate
+equal-family mean. In ``strengths.csv``, compare each changed case to its
+control on the common native clock. Zero in the nominal strength column
+denotes a case without an RMS target. Only the original six-case panel
+computes the feature-specific recovery scores in ``paired_scores.csv``.
+
+The section parameters derive from the measured data of
+`Hehe Gong, Xin Yang and coauthors <https://doi.org/10.6084/m9.figshare.31374319.v1>`_
+(`CC BY 4.0 <https://creativecommons.org/licenses/by/4.0/>`_) and
+`Dong Hu <https://doi.org/10.4121/7275b39e-5fe4-4dee-81b7-093051d7d72a.v1>`_
+(`CC0 <https://creativecommons.org/publicdomain/zero/1.0/>`_).
+See ``benchmarks/measured_transients/INVENTORY.md`` for the source records,
+authors and preprocessing.

@@ -12,8 +12,9 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
 
-from ._bounded_refit import bounded_refit_spectrum_grid
-from ._step_fit import compact_bounds
+from .identification.bounded_refit import bounded_refit_spectrum_grid
+from .identification.compact_foster import compact_bounds
+from .identification.dispatch import MOVABLE_SPECTRA, NETWORK_SOLVERS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -118,16 +119,20 @@ def available_response(model: StructureFunction, project: ProjectResponse) -> Lo
     return None
 
 
-def _comparison_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray]:
+def _replica_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray]:
     spectrum_grid = cast("RealArray", model.log_time_pad)
     spectrum = cast("RealArray", model.time_spec)
     mode = getattr(model, "selected_deconv_mode", None)
-    if mode not in ("bounded_refit", "compact_foster"):
+    if mode not in MOVABLE_SPECTRA:
         return spectrum_grid, spectrum
-    # Rebin fitted atoms onto a common axis for comparisons and percentiles.
+    # Rebin fitted atoms onto a common axis for ensemble percentiles.
     # This leaves each replica's physical network and derivative intact.
     x = cast("RealArray", model.log_time)
-    if mode == "bounded_refit":
+    if mode in NETWORK_SOLVERS:
+        # Fixed display bins for replica percentiles only. Fast and slow
+        # overflow stays in the end bins. Physical poles remain untouched.
+        grid = np.linspace(x[0] - 1., x[-1] + 1., max(2, model.log_time_size))
+    elif mode == "bounded_refit":
         grid = bounded_refit_spectrum_grid(x, model.log_time_size)
     else:
         low, high = compact_bounds(x)
@@ -138,7 +143,7 @@ def _comparison_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray
 
 def _standard_replica(model: StructureFunction) -> ReplicaResult:
     response_grid = cast("RealArray", getattr(model, "response_log_time", model.log_time_pad))
-    spectrum_grid, spectrum = _comparison_spectrum(model)
+    spectrum_grid, spectrum = _replica_spectrum(model)
     return ReplicaResult(
         cast("RealArray", model.log_time_interp), cast("RealArray", model.imp_smooth),
         response_grid, cast("RealArray", model.imp_deriv_interp),
@@ -148,7 +153,17 @@ def _standard_replica(model: StructureFunction) -> ReplicaResult:
 
 
 def _standard_comparison(model: StructureFunction) -> SpectrumAndStructure:
-    grid, spectrum = _comparison_spectrum(model)
+    grid = cast("RealArray", model.log_time_pad)
+    spectrum = cast("RealArray", model.time_spec)
+    if model.selected_deconv_mode in MOVABLE_SPECTRA:
+        # The integrator linearly interpolates cumulative R. A zero-mass knot
+        # just before each fitted pole preserves its jump. The constant tails
+        # also give a one-pole fit a finite comparison domain.
+        poles = cast("RealArray", model.crop_log_time)
+        x = cast("RealArray", model.log_time)
+        grid = np.unique(np.r_[x[0] - 1., np.nextafter(poles, -np.inf), poles, x[-1] + 1.])
+        spectrum = np.zeros_like(grid)
+        np.add.at(spectrum, np.searchsorted(grid, poles), cast("RealArray", model.therm_resist_fost))
     return SpectrumAndStructure(grid, spectrum, model.int_cau_res, model.int_cau_cap)
 
 

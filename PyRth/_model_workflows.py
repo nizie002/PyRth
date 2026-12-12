@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from collections.abc import Callable, Mapping
 
-from ._step_fit import foster_response
+from .identification.response import foster_response
 
 if TYPE_CHECKING:
     from ._kernel_types import DirectOptimizeResult, RealArray, eng, optu, trop

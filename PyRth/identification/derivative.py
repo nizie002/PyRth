@@ -1,14 +1,10 @@
 """Typed boundary at the Python call to Numba's derivative dispatcher."""
 
-from typing import Any, NamedTuple, Protocol, cast
+from typing import NamedTuple, Protocol, cast
 
-import numpy as np
-from numpy.typing import NDArray
+from .. import transient_engine
+from . import Array, Float64Array
 
-from . import transient_engine
-
-Array = NDArray[np.floating[Any] | np.integer[Any]]
-Float64Array = NDArray[np.float64]
 KernelResult = tuple[Float64Array, Float64Array, Array, Array, Array, float]
 
 

@@ -12,12 +12,12 @@ FAMILIES = ("lumped", "weak_interface", "graded", "distributed")
 MISSING = float(np.log(100.0))
 
 
-def ladder(links,capacities):
+def ladder(links, capacities, *, driver="auto"):
     # Thermal energy balance C dT/dt + G T = e0, heat sink at far end.
     g=1/links
     diag=(g+np.r_[0,g[:-1]])/capacities
     off=-g[:-1]/np.sqrt(capacities[:-1]*capacities[1:])
-    lam,v=eigh_tridiagonal(diag,off)
+    lam,v=eigh_tridiagonal(diag,off,lapack_driver=driver)
     return 1/lam, v[0]**2/(capacities[0]*lam)
 
 

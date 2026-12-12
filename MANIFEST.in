@@ -1,1 +1,2 @@
 include PyRth/_bayesian_fftw.c
+include ALGORITHMS.md

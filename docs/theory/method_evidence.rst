@@ -7,6 +7,26 @@ placing an interface at the wrong cumulative resistance. Conversely, an
 accurate Foster-to-Cauer conversion will faithfully reproduce an inaccurate
 identified network.
 
+Model choice in version 2.0
+---------------------------
+
+For a few distinct modes or an abrupt transition, try
+:ref:`adaptive_foster`. A uniform or two-section line can also win its
+internal comparison. For a graded path, try :ref:`smooth Cauer fitting
+<direct_cauer>`. These choices express different physical assumptions.
+A few movable poles can reproduce a distributed step with large errors
+in the intervening structure. A smooth profile can smear a real jump.
+The experimental generalized ladder tests whether adding jumps helps.
+It has no general accuracy guarantee.
+
+The :ref:`six-case benchmark <six_case_benchmark>` includes discrete
+modes and simple lines close to the adaptive model family. Check the
+graded, device-shaped and spreading panels separately to see how the
+methods transfer. All four panels use simulated truth. The device panel
+borrows scales from measurements. Its internal structure is synthetic.
+Use the quick tier for implementation checks. The comparisons below
+predate these three new fits.
+
 Full-resolution structure and total resistance
 ----------------------------------------------
 

@@ -65,7 +65,7 @@ class EvalDefaults:
     )
     deconv_mode: str = doc_field(
         default="ridge",
-        doc="str: Step identification method. Use ridge or bounded_refit for full-resolution structures, bayesian for classical inversion, or compact_foster for a small network. Specialist methods include fourier, lasso and adaptive_lasso.",
+        doc="str: Step identification. Choose ridge (default), bounded_refit, adaptive_foster, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.",
     )
     derivative_method: str = doc_field(
         default="auto",
@@ -139,7 +139,7 @@ class EvalDefaults:
     )
     struc_method: str = doc_field(
         default="lanczos",
-        doc='str: Foster-to-Cauer conversion method. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".',
+        doc='str: Foster-to-Cauer conversion method. Fitted Cauer ladders bypass conversion. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".',
     )
     timespec_interpolate_factor: float = doc_field(
         default=1.0,
@@ -359,7 +359,7 @@ class OutputDefaults:
         default=True, doc="bool: Save frequency domain data (if applicable)."
     )
     save_time_spec: bool = doc_field(
-        default=True, doc="bool: Save the calculated time constant spectrum (tau*Rth vs tau)."
+        default=True, doc="bool: Save the calculated time constant spectrum (resistance in K/W vs time constant in s)."
     )
     save_sum_time_spec: bool = doc_field(
         default=True, doc="bool: Save the cumulative sum of the time constant spectrum."

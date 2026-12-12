@@ -492,7 +492,8 @@ parameters.
 * ``bootstrap_mode="from_data"`` starts with the smoothed identification
   curve on the processed measurement times, including when the completed
   fits will be refined RC lines. With ridge, bounded refit, compact
-  Foster, covariance-aware LOWESS or monotone spline, let :math:`e_i` be the
+  Foster, adaptive Foster, both direct Cauer methods, covariance-aware
+  LOWESS or monotone spline, let :math:`e_i` be the
   measured impedance minus the smooth curve. The noise width is the
   population standard deviation
   :math:`\sqrt{\sum_i(e_i-\bar e)^2/N}`, where :math:`N` is the number
@@ -537,7 +538,7 @@ index :math:`0.10(3-1)=0.2`. At 1 s this is 20% of the way from 0.98 to
 Each time has its own sorted values, so the median at 1 s and the median
 at 3 s can come from different fits. The same pointwise calculation
 applies to the derivative and bin masses on their respective common
-grids. Compact Foster fits can place poles off grid. For the ensemble
+grids. Movable or ladder-derived poles can fall off grid. For the ensemble
 spectrum a pole contributes its resistance to the first bin whose log
 time constant is at least that of the pole, using an endpoint bin if
 outside the grid. For cumulative spectrum bands, PyRth sums bin masses
@@ -591,6 +592,15 @@ scores measure different aspects of the result.
   linear interpolation on the union of both grids inside their common
   log-time-constant interval, then applies the trapezoidal rule. This
   measures how much resistance has accumulated by each time constant.
+  For bounded refit, compact and adaptive Foster, and the two direct
+  Cauer fits, the comparison
+  inserts a point just before each pole to preserve its jump during
+  interpolation. The cumulative curve extends at least one natural-log
+  unit beyond each end of the observation window. The number of response
+  queries cannot move these poles. Bootstrap summaries use shared bins
+  because each replica can have different poles. The separate
+  :ref:`six-case benchmark <six_case_benchmark>` integrates staircases
+  on a fixed domain.
   For two bins at 1 and 3 s, masses :math:`(1,1)` and :math:`(2,1)`
   K/W differ by 1 K/W in cumulative resistance across the shared
   interval. Their score is :math:`\sqrt{\ln 3}\approx 1.048` K/W.

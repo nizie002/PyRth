@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 
 from PyRth import Evaluation
-from PyRth._derivative import differentiate
+from PyRth.identification.derivative import differentiate
 from PyRth._ensemble_workflows import fit_bootstrap_residual
-from PyRth._step_fit import ridge_fit
-from PyRth._step_smoothing import covariance_lowess, monotone_spline
+from PyRth.identification.ridge import ridge_fit
+from PyRth.identification.smoothing import covariance_lowess, monotone_spline
 from benchmarks.standard_step.ridge_reference import ladder_error
 
 
@@ -333,7 +333,7 @@ def test_long_trace_ridge_qr_matches_dense_objective(fit_offset, weighted):
     np.testing.assert_allclose(fit.resistance, expected, atol=2e-8)
 
 
-@pytest.mark.parametrize("method", ["compact_foster", "bounded_refit"])
+@pytest.mark.parametrize("method", ["compact_foster", "bounded_refit", "smooth_cauer", "generalized_cauer", "adaptive_foster"])
 def test_moving_pole_bootstrap_has_independent_response_and_spectrum_grids(method):
     t, y = trace()
     result = Evaluation().bootstrap_module({

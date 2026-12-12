@@ -6,6 +6,8 @@ from collections.abc import Callable
 import logging
 from typing import TYPE_CHECKING, cast
 
+from .identification.dispatch import DIRECT_METHODS
+
 if TYPE_CHECKING:
     from ._kernel_types import RealArray
     from .transient_core import StructureFunction
@@ -37,7 +39,7 @@ def run_deconvolution(module: StructureFunction) -> None:
             f"deconv_mode={mode!r} was removed. Use 'ridge' for passive ridge, "
             "'bayesian' for a derivative front end, or 'adaptive_lasso' for Bayesian-weighted LASSO."
         )
-    direct = mode in ("ridge", "bounded_refit", "compact_foster")
+    direct = mode in DIRECT_METHODS
     if direct or mode == "lasso":
         if method != "auto":
             raise ValueError(
@@ -48,6 +50,7 @@ def run_deconvolution(module: StructureFunction) -> None:
     else:
         module.selected_derivative_method = "lowess_sure" if method == "auto" else method
     module.selected_deconv_mode = mode
+    module.step_fit_choice = mode
     logger.info("Running deconvolution for '%s' using mode '%s'", module.label, mode)
 
     if direct:
@@ -97,6 +100,11 @@ def run_deconvolution(module: StructureFunction) -> None:
 def run_cauer_conversion(module: StructureFunction) -> None:
     if TYPE_CHECKING:
         module.perf_monitor = cast(PerformanceMonitor, module.perf_monitor)
+    if getattr(module, "_native_network", None) is not None and module.use_native_structure():
+        module.structure_source = "direct"
+        module.data_handlers.add("structure")
+        return
+
     logger.info(
         "Calculating structure function for '%s' using %s",
         module.label,
@@ -118,6 +126,9 @@ def run_cauer_conversion(module: StructureFunction) -> None:
         elif module.struc_method == "lanczos":
             logger.debug("Using Lanczos method for '%s'", module.label)
             module.lanczos()
+        else:
+            raise ValueError(f"Unknown Foster-to-Cauer method {module.struc_method!r}.")
+    module.structure_source = module.struc_method
 
     module.data_handlers.add("structure")
 

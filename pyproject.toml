@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyRth"
-version = "1.3.0"
+version = "2.0.0"
 description = "A tool for thermal transient analysis"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -44,7 +44,7 @@ dev = [
 Homepage = "https://github.com/nizie002/PyRth"
 
 [tool.setuptools]
-packages = ["PyRth", "PyRth.utils", "PyRth.exporter"]
+packages = ["PyRth", "PyRth.identification", "PyRth.utils", "PyRth.exporter"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -52,8 +52,16 @@ strict = true
 mypy_path = "typings"
 follow_imports = "silent"
 files = [
-    "PyRth/_bounded_refit.py",
-    "PyRth/_derivative.py",
+    "PyRth/identification/derivative.py",
+    "PyRth/identification/dispatch.py",
+    "PyRth/identification/response.py",
+    "PyRth/identification/ridge.py",
+    "PyRth/identification/compact_foster.py",
+    "PyRth/identification/bounded_refit.py",
+    "PyRth/identification/adaptive_foster.py",
+    "PyRth/identification/movable_poles.py",
+    "PyRth/identification/direct_cauer.py",
+    "PyRth/identification/network.py",
     "PyRth/_ensemble_workflows.py",
     "PyRth/_estimator_strategies.py",
     "PyRth/_evaluation_graph.py",

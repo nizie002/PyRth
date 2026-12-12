@@ -89,6 +89,7 @@ def _reuse_workspace(
         output.ridge_penalty = source.ridge_penalty
         output.ridge_observability_weighted = source.ridge_observability_weighted
         output.step_selection = source.step_selection
+        output.step_fit_choice = source.step_fit_choice
         return output
     finally:
         context.precision = precision
@@ -319,7 +320,8 @@ class Evaluation:
             )
 
         if not module.only_make_z and (
-            module.save_back_impedance or module.look_at_backwards_imp_deriv or module.look_at_backwards_impedance
+            module.save_back_impedance or module.save_back_derivative
+            or module.look_at_backwards_imp_deriv or module.look_at_backwards_impedance
         ):
             inverse_module = trop.TransientOptimizer()
             logger.debug("Generating backward impedance for '%s'", module.label)

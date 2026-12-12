@@ -17,7 +17,7 @@ Standard Evaluation Parameters
     float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.
 
 ``deconv_mode`` (default: "ridge")
-    str: Step identification method. Use ridge or bounded_refit for full-resolution structures, bayesian for classical inversion, or compact_foster for a small network. Specialist methods include fourier, lasso and adaptive_lasso.
+    str: Step identification. Choose ridge (default), bounded_refit, adaptive_foster, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.
 
 ``derivative_method`` (default: "auto")
     str: Derivative front end: auto uses LOWESS/SURE for slope-based inversion. Explicit choices are lowess_sure, covariance_lowess and monotone_spline.
@@ -68,7 +68,7 @@ Standard Evaluation Parameters
     bool: Whether to precompute the Gram matrix for Lasso deconvolution.
 
 ``struc_method`` (default: "lanczos")
-    str: Foster-to-Cauer conversion method. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".
+    str: Foster-to-Cauer conversion method. Fitted Cauer ladders bypass conversion. Options: "lanczos", "sobhy", "boor_golub", "khatwani", "polylong".
 
 ``timespec_interpolate_factor`` (default: 1.0)
     float: Interpolation factor for the time constant spectrum before Foster conversion.

@@ -18,11 +18,12 @@ from sklearn.linear_model import Lasso, LassoCV
 from sklearn.metrics import r2_score
 
 from . import transient_defaults as dbase
-from ._bounded_refit import bounded_refit
-from ._derivative import DerivativeResult, differentiate
-from ._step_auto import StepSelection, select_ridge_penalty
-from ._step_fit import check_trace, compact_fit, foster_response, ridge_fit
-from ._step_smoothing import Smoother, covariance_lowess, monotone_spline
+from .identification.dispatch import fit_direct
+from .identification.network import IdentifiedNetwork
+from .identification.derivative import DerivativeResult, differentiate
+from .identification.ridge import StepSelection
+from .identification.response import check_trace, foster_response
+from .identification.smoothing import Smoother, covariance_lowess, monotone_spline
 
 if TYPE_CHECKING:
     from typing import Literal
@@ -148,6 +149,11 @@ class StructureFunction(dbase.StructureParameters):
 
         self.io_manager: object | None = None
         self.step_offset = 0.0
+        self._native_network: IdentifiedNetwork | None = None
+        self.step_fit_choice: str | None = None
+        self.step_fit_converged: bool | None = None
+        self.step_fit_evaluations: int | None = None
+        self.structure_source: str | None = None
         self.step_selection: StepSelection | None = None
         self.selected_deconv_mode = self.deconv_mode
         self.selected_derivative_method = self.derivative_method
@@ -573,20 +579,18 @@ class StructureFunction(dbase.StructureParameters):
     def z_fit_direct(self, mode: str) -> None:
         """Fit native measurements and publish an atomic Foster spectrum."""
         x, y = cast("Array", self.log_time), cast("Array", self.impedance)
-        if mode in ("ridge", "bounded_refit"):
-            penalty = self.ridge_penalty
-            if penalty is None:
-                self.step_selection = select_ridge_penalty(x, y)
-                penalty = self.step_selection.penalty
-            weighted = self.ridge_observability_weighted
-            profile_level = self.input_mode != "impedance" or self._profile_bootstrap_ridge_level
-            if mode == "bounded_refit":
-                fit = bounded_refit(cast("Array", self.time), x, y, penalty, weighted, fit_offset=profile_level)
-            else:
-                fit = ridge_fit(x, y, penalty, weighted, fit_offset=profile_level)
-            self.ridge_penalty = penalty
-        else:
-            fit = compact_fit(x, y, self.compact_order)
+        result = fit_direct(
+            mode, cast("Array", self.time), x, y,
+            penalty=self.ridge_penalty, weighted=self.ridge_observability_weighted,
+            profile_level=self.input_mode != "impedance" or self._profile_bootstrap_ridge_level,
+            compact_order=self.compact_order,
+        )
+        self._native_network = result.network
+        self.step_fit_choice = result.network.choice if result.network is not None else mode
+        self.step_selection = result.selection
+        if result.selection is not None:
+            self.ridge_penalty = result.selection.penalty
+        fit = result.spectrum
         self.step_offset = fit.offset
         self.step_fit_evaluations = fit.evaluations
         self.step_fit_converged = fit.converged
@@ -601,6 +605,29 @@ class StructureFunction(dbase.StructureParameters):
         self.imp_smooth = level + fit.offset
         self.imp_smooth_full = foster_response(x, fit.log_tau, fit.resistance)[0] + fit.offset
         self._update_bz_curve()
+
+    @property
+    def total_resistance(self) -> float:
+        """Steady-state resistance of the retained passive network, in K/W."""
+        if self.therm_resist_fost is None:
+            raise ValueError("Calculate a Foster spectrum before requesting total resistance.")
+        return float(np.sum(self.therm_resist_fost))
+
+    @property
+    def reconstruction_rmse(self) -> float:
+        """RMS difference between the fitted step and supplied levels, in K/W."""
+        fitted, _ = self.predict_step(cast("Array", self.time))
+        return float(np.sqrt(np.mean((fitted - cast("Array", self.impedance)) ** 2)))
+
+    def use_native_structure(self) -> bool:
+        """Publish the originally fitted ladder, without a second inversion."""
+        network = self._native_network
+        if network is None or network.resistance is None or network.capacitance is None:
+            return False
+        self.cau_res = network.resistance
+        self.cau_cap = network.capacitance
+        self._finalize_cauer()
+        return True
 
     def predict_step(self, time: Array, *, native: bool = False) -> tuple[Array, Array]:
         """Evaluate the fitted impedance and dZ/dln(t) at positive query times.
@@ -905,7 +932,12 @@ class StructureFunction(dbase.StructureParameters):
             int_log_time = self.log_time_pad.copy()
             int_time_spec = self.time_spec.copy()
 
-        where = np.where(int_time_spec >= 1e-10)
+        # A fitted network already has physical atoms. Dropping small
+        # residues here would change the network used by predict_step.
+        if getattr(self, "_native_network", None) is not None:
+            where = np.where(int_time_spec > 0)
+        else:
+            where = np.where(int_time_spec >= 1e-10)
         self.crop_time_spec = int_time_spec[where]
         self.crop_log_time = int_log_time[where]
 

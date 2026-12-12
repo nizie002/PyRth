@@ -1,12 +1,11 @@
 From a measured step to an equivalent network
 =============================================
 
-Follow a measured step from left to right in the table below. There are
-two routes to a Foster spectrum. One fits the step heights directly.
-The other estimates the slope against log time and then inverts the
-blurring caused by the thermal kernel. Once either route has assigned a
-resistance in K/W to each time scale, the same converters can build a
-ladder and its structure function.
+Which network does the fit determine first? A fit to step heights or an
+inversion of the log-time slope can yield a Foster spectrum. A converter
+then constructs the Cauer ladder. A direct fit to a ladder starts at the
+other end. PyRth keeps that ladder for the structure function and derives
+its equivalent Foster spectrum for prediction.
 
 .. list-table:: From readings to an equivalent network
    :header-rows: 1
@@ -29,6 +28,14 @@ ladder and its structure function.
        :doc:`Positive LASSO <algorithms/lasso_deconvolution>` can set heights
        to zero.
      - Branch resistances and time constants, which predict the level and slope
+   * - Measured step, with a choice of model
+     - :ref:`Adaptive Foster <adaptive_foster>` compares movable poles with
+       one or two diffusion sections.
+     - A Foster network or a discretized line and its equivalent spectrum
+   * - Measured step, with a spatial model
+     - :ref:`Direct Cauer fitting <direct_cauer>` adjusts the total resistance
+       and the heat capacity per unit resistance.
+     - A positive ladder and its equivalent Foster spectrum
    * - Measured step, for an inverse that uses the slope
      - :ref:`LOWESS/SURE <nid_lowess>` fits local lines by default.
        :ref:`Covariance-aware LOWESS <covariance_lowess_fit>` estimates

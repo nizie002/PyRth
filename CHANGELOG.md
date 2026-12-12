@@ -5,7 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - Unreleased
+
+### Identification architecture
+
+- Fit movable Foster branches or a diffusion line with `adaptive_foster`.
+  Fit a positive ladder directly with `smooth_cauer` or the experimental
+  `generalized_cauer`. Keep the fitted ladder for the structure function.
+- Read `total_resistance`, `reconstruction_rmse`, `step_fit_choice` and
+  `structure_source` from the standard result. Ridge remains the default.
+- Find the numerical solvers under `PyRth/identification/` using the
+  algorithm guide in `ALGORITHMS.md`. Private module paths changed. Refit
+  from the original observations if a 1.x pickle references a removed module.
+- Add graded, device-shaped and heat-spreading synthetic benchmark panels.
 
 ### Added
 

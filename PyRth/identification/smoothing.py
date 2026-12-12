@@ -11,8 +11,8 @@ from scipy.optimize import nnls
 from scipy.signal import lfilter
 from scipy.special import softmax
 
-from ._derivative import Array, Float64Array
-from ._step_fit import check_trace
+from . import Array, Float64Array
+from .response import check_trace
 
 type Smoother = Callable[[Array], tuple[Float64Array, Float64Array]]
 

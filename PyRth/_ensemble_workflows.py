@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-import numpy as np
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from itertools import zip_longest
 
+import numpy as np
 import scipy.optimize as spo
 
 from ._execution import Execution
+from .identification.dispatch import DIRECT_METHODS
 
 if TYPE_CHECKING:
     from ._estimator_strategies import ProjectComparison, ReplicaResult
@@ -99,7 +100,7 @@ def fit_bootstrap_residual(
     residual = measured - smoothed
     mode = getattr(module, "selected_deconv_mode", None)
     front = getattr(module, "selected_derivative_method", None)
-    empirical = mode in ("ridge", "bounded_refit", "compact_foster") or front in ("covariance_lowess", "monotone_spline")
+    empirical = mode in DIRECT_METHODS or front in ("covariance_lowess", "monotone_spline")
     histogram_range = None
     if empirical:
         low, high = float(residual.min()), float(residual.max())

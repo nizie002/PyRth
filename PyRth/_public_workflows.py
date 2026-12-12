@@ -15,8 +15,9 @@ from ._ensemble_workflows import (
 from ._estimator_strategies import LogResponse, available_response, validate_optimization_input
 from ._execution import Execution, Plan
 from ._model_workflows import build_theoretical_response, convolve_response, linear_impulse_response, refine_identification
-from ._step_auto import select_ridge_penalty
-from ._step_fit import foster_response
+from .identification.dispatch import NETWORK_SOLVERS
+from .identification.ridge import select_ridge_penalty
+from .identification.response import foster_response
 from ._workflows import run_standard_graph
 
 if TYPE_CHECKING:
@@ -260,7 +261,7 @@ def _bootstrap_reference(
         width = Execution.run(BOOTSTRAP_RESIDUAL, reference, projection.measured, projection.smoothed)
         # Replica evaluations may overwrite the projector's buffers.
         if (
-            getattr(source, "selected_deconv_mode", None) == "bounded_refit"
+            getattr(source, "selected_deconv_mode", None) in ("bounded_refit", *NETWORK_SOLVERS)
             and source.log_time is projection.log_time
         ):
             time = cast("RealArray", source.time).copy()

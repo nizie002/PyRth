@@ -1,19 +1,22 @@
-# PyRth
+# PyRth 2.0
 
 <img src="assets/images/logo.png" alt="PyRth" width="300"/>
 
 PyRth identifies thermal RC networks from a measured power-step response.
-It estimates the thermal impedance and time-constant spectrum, converts a
-Foster network into a Cauer ladder, and computes cumulative and differential
-structure functions. You can also use a fitted network to predict the
+It can estimate a Foster spectrum and convert it into a Cauer ladder, or fit
+the ladder directly. Both give a step response, a derivative, a spectrum and
+cumulative and differential structure functions. You can also use a fitted network to predict the
 junction temperature under a varying power input.
 
 [Documentation](https://pyrth.readthedocs.io/en/latest/) · [PyPI](https://pypi.org/project/PyRth/) · [Software DOI](https://doi.org/10.5281/zenodo.14965793) · [Changelog](CHANGELOG.md)
 
+**[Explore the algorithms in the source](ALGORITHMS.md)** for the solver
+inventory, equations, tests and a map of the execution path.
+
 ## Installation and first fit
 
 Install the published package with `python -m pip install PyRth` (Python 3.12
-or later). To use this checkout, run `python -m pip install -e .` from the
+or later). For the unreleased 2.0 code, run `python -m pip install -e .` from the
 repository root.
 
 The example fits a synthetic impedance trace with a fast and a slow thermal
@@ -32,8 +35,23 @@ model = analysis.standard_module({
     "data": np.column_stack((time, impedance)),
     "input_mode": "impedance",
 })
+level, slope = model.predict_step(time)  # Zth and dZth/dln(t)
+print(model.total_resistance, model.reconstruction_rmse)  # Both in K/W
+print(model.step_fit_choice, model.structure_source)
 print(model.cau_res)  # Thermal resistance of each Cauer section in K/W
 ```
+
+Choose a physical description by adding one `deconv_mode` to the dictionary.
+
+| Mode | When to try it |
+| --- | --- |
+| `ridge` (default) | Start with a dense nonnegative spectrum. |
+| `bounded_refit` | Allow the occupied Foster bands and total resistance to move within the measured duration. |
+| `adaptive_foster` | Compare movable poles with a uniform or two-section diffusion line on the same step. |
+| `smooth_cauer` | Fit a ladder whose heat capacity per unit resistance changes gradually. |
+| `generalized_cauer` (experimental) | Allow up to two jumps in that smooth profile. |
+| `bayesian` | Use classical network identification with a LOWESS/SURE derivative. |
+| `compact_foster` | Limit the number of branches for a small circuit. |
 
 The standard workflow also accepts temperature, calibrated voltage, and
 T3Ster recordings. It uses passive ridge with a noise-selected penalty and
@@ -66,6 +84,17 @@ It compares the default ridge fit, the opt-in bounded free-total refit
 (`deconv_mode="bayesian", derivative_method="lowess_sure"`).
 The output includes per-fit scores, paired physical changes, family-by-noise
 plots and example curves. [Case definitions, scores and tiers](docs/theory/algorithms/six_case_benchmark.rst)
+
+To compare the new methods alongside those references, run
+
+```bash
+python -m benchmarks.standard_step.six_case --tier quick --panel six_case \
+  --methods adaptive_foster smooth_cauer generalized_cauer bounded_refit ridge lowess_sure \
+  --out output/v2-six
+```
+
+Repeat with `--panel graded`, `--panel device` or `--panel spreading` and a
+different output directory for each. These are separate synthetic checks.
 
 ## Benchmark data wanted
 
