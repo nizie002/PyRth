@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Standard evaluation defaults to adaptive passive ridge on regular and thin log-time traces. Tuned LOWESS/SURE, covariance-aware LOWESS and monotone splines are explicit options.
+- Standard evaluation defaults to `deconv_mode="ridge"`. With `ridge_penalty=None`, the fit selects 0.002 or 0.006 from the input noise. A positive numeric penalty fixes its value. `ridge_observability_weighted=True` applies branch weights independently of penalty selection.
+- Use `deconv_mode="bayesian"` to run a derivative estimator such as tuned LOWESS/SURE, covariance-aware LOWESS or monotone spline with Bayesian inversion. The backend is selected automatically by default.
+- Rename Bayesian-weighted LASSO to `deconv_mode="adaptive_lasso"`.
 - Ridge fits supplied thermal impedance at its original timestamps with zero model impedance at the step origin. This preserves the observed level after an early cut.
 - Default to Lanczos Foster-to-Cauer conversion.
 
@@ -36,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - Remove Lanczos rung grouping.
+- Remove `deconv_mode="auto"`.
+- Remove `opt_recalc_forward`, `total_calls`, and `fig_total_calls` from evaluation parameters.
+
+### Migrating existing configurations
+
+- For the old automatic ridge fit, omit `deconv_mode` or set it to `"ridge"`. If the old automatic route used a specific derivative method for Bayesian inversion, set `deconv_mode="bayesian"` and keep that derivative setting.
+- To reproduce the old implicit fixed ridge presets, set `ridge_penalty=0.002` and `ridge_observability_weighted=False` for unweighted ridge. For weighted ridge, set `ridge_penalty=0.006` and `ridge_observability_weighted=True`.
+- Replace `deconv_mode="adaptive"` with `deconv_mode="adaptive_lasso"`. Delete `opt_recalc_forward`, `total_calls`, and `fig_total_calls` from saved configurations.
 
 ## [1.3.0] - 2025-12-22
 

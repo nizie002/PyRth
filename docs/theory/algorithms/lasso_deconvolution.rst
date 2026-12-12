@@ -96,7 +96,7 @@ straight into ``time_spec``. There is no density integration here.
 
 With ``deconv_mode="lasso"``, the positive fit uses the supplied step
 levels with no intercept. Its grid extends from half the smallest time
-spacing to the final measured time. With ``deconv_mode="adaptive"``,
+spacing to the final measured time. With ``deconv_mode="adaptive_lasso"``,
 PyRth first estimates a spectrum from the log-time slope using
 :ref:`Bayesian deconvolution <nid_bayes_deconv>`. It then fits the
 **measured step again** on those same candidate time constants. The
@@ -112,8 +112,7 @@ putting resistance there. For a unit-length column its one-column
 threshold becomes :math:`n\alpha w_j`. The bounds limit how much the
 first pass can influence the second. PyRth fits columns scaled by
 :math:`1/(q_j w_j)` and divides their fitted coefficients by :math:`q_j w_j`
-to recover the final K/W. The ``"auto"`` mode has a different purpose:
-it selects a ridge penalty from a noise estimate.
+to recover the final K/W.
 
 **Cross-Validation**
 

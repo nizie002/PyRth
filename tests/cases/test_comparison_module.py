@@ -61,7 +61,7 @@ test_cases_comparison = [
         "params": {
             "output_dir": "tests/output/comparison_test",
             "label": "adaptive_lasso_parameter_comparison",
-            "deconv_mode": "adaptive",
+            "deconv_mode": "adaptive_lasso",
             "struc_method": "sobhy",
             "repetitions": 20, #2000
             "log_time_size": 75,

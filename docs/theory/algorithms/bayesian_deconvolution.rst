@@ -297,8 +297,8 @@ storage. Building the dense matrix uses :math:`N^2` entries.
 This temporary FFT padding is separate from the log-time bins added by
 the derivative stage; it introduces no new observations.
 
-**Choosing a backend.** Set ``deconv_mode="bayesian"``. With
-``bay_solver="auto"``, PyRth uses FFT at 1536 padded log-time bins and
+**Choosing a backend.** Set ``deconv_mode="bayesian"``. The default
+``bay_solver="auto"`` uses FFT at 1536 padded log-time bins and
 above when that grid is increasing and uniform to floating-point
 precision. Smaller or nonuniform grids use dense products. To compare the
 implementations on a uniform grid, set ``bay_solver="dense"`` or

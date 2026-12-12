@@ -251,7 +251,8 @@ class TimeSpecFigure(StructureFigure):
         )
 
     def build_comment(self, module, plot_key: str | None = None) -> str:
-        return f"Deconvolution mode: {getattr(module, 'deconv_mode', 'unknown')}"
+        mode = getattr(module, "selected_deconv_mode", None) or getattr(module, "deconv_mode", "unknown")
+        return f"Deconvolution mode: {mode}"
 
 
 class SumTimeSpecFigure(StructureFigure):

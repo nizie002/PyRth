@@ -20,7 +20,7 @@ from sklearn.metrics import r2_score
 from . import transient_defaults as dbase
 from ._bounded_refit import bounded_refit
 from ._derivative import DerivativeResult, differentiate
-from ._step_auto import StepSelection
+from ._step_auto import StepSelection, select_ridge_penalty
 from ._step_fit import check_trace, compact_fit, foster_response, ridge_fit
 from ._step_smoothing import Smoother, covariance_lowess, monotone_spline
 
@@ -576,24 +576,27 @@ class StructureFunction(dbase.StructureParameters):
         native: Array | None = getattr(self, "_response_log_time", None)
         return native if native is not None else cast("Array", self.log_time_pad)
 
-    def z_fit_direct(self, mode: str, penalty: float, weighted: bool) -> None:
+    def z_fit_direct(self, mode: str) -> None:
         """Fit native measurements and publish an atomic Foster spectrum."""
         x, y = cast("Array", self.log_time), cast("Array", self.impedance)
         if mode in ("ridge", "bounded_refit"):
+            penalty = self.ridge_penalty
+            if penalty is None:
+                self.step_selection = select_ridge_penalty(x, y)
+                penalty = self.step_selection.penalty
+            weighted = self.ridge_observability_weighted
             profile_level = self.input_mode != "impedance" or self._profile_bootstrap_ridge_level
             if mode == "bounded_refit":
                 fit = bounded_refit(cast("Array", self.time), x, y, penalty, weighted, fit_offset=profile_level)
             else:
                 fit = ridge_fit(x, y, penalty, weighted, fit_offset=profile_level)
+            self.ridge_penalty = penalty
         else:
             fit = compact_fit(x, y, self.compact_order)
         self.step_offset = fit.offset
         self.step_fit_evaluations = fit.evaluations
         self.step_fit_converged = fit.converged
         self.step_fit_seed_grid_size = fit.seed_grid_size
-        if mode in ("ridge", "bounded_refit"):
-            self.ridge_penalty = penalty
-            self.ridge_observability_weighted = weighted
         self.log_time_pad = fit.log_tau
         self.pad_time_size = len(fit.log_tau)
         self.time_spec = fit.resistance
@@ -667,14 +670,14 @@ class StructureFunction(dbase.StructureParameters):
             grid_size = self.log_time_size
             tau_grid = np.logspace(np.log10(tau_min), np.log10(tau_max), grid_size)
 
-        elif self.deconv_mode == "adaptive":
+        elif self.deconv_mode == "adaptive_lasso":
             tau_grid = np.exp(self.log_time_pad.flatten())
         else:
             raise ValueError(
                 f"z_fit_lasso: deconv_mode '{self.deconv_mode}' not recognised"
             )
 
-        warm_start = self.deconv_mode == "adaptive"
+        warm_start = self.deconv_mode == "adaptive_lasso"
 
         phi_unnormalized = 1.0 - np.exp(-time[:, None] / tau_grid[None, :])
 
@@ -688,7 +691,7 @@ class StructureFunction(dbase.StructureParameters):
             logger.debug("Condition number of unnormalized phi: %.4e", np.linalg.cond(phi_unnormalized))
             logger.debug("Condition number of phi: %.4e", np.linalg.cond(phi))
 
-        if self.deconv_mode == "adaptive":
+        if self.deconv_mode == "adaptive_lasso":
             epsilon = 1e-6
             gamma = 0.8
             weights = 1.0 / (np.abs(self.time_spec) + epsilon) ** gamma
@@ -734,13 +737,13 @@ class StructureFunction(dbase.StructureParameters):
                 warm_start=warm_start,
             )
 
-        if self.deconv_mode == "adaptive" and self.lasso_cv_folds > 1:
+        if self.deconv_mode == "adaptive_lasso" and self.lasso_cv_folds > 1:
             lasso.coef_ = self.time_spec.copy()
 
         lasso.fit(phi, self.impedance.ravel())
         a_hat_normalized = lasso.coef_
 
-        if self.deconv_mode == "adaptive":
+        if self.deconv_mode == "adaptive_lasso":
             a_hat = a_hat_normalized / (phi_norms.flatten() * weights)
         else:
             a_hat = a_hat_normalized / phi_norms.flatten()

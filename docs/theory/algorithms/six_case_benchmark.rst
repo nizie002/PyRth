@@ -84,10 +84,10 @@ Scoring the fit and the recovered change
   capacitance on 5--95 percent of the common truth resistance. The terminal
   case has a scalar change in K/W.
 
-The runner compares adaptive ridge, bounded free-total refit and
-repaired LOWESS/SURE with **1,000 Bayesian updates** on 250 requested
-log bins. It sets the minimum local support to 12, estimates the SURE
-noise scale from the native step, and uses the same Lanczos converter.
+The runner compares ridge with a noise-selected penalty, bounded free-total
+refit and repaired LOWESS/SURE with **1,000 Bayesian updates** on 250
+requested log bins. It sets the minimum local support to 12, estimates the
+SURE noise scale from the native step, and uses the same Lanczos converter.
 The 100,000- and 500,000-update rows below come from a separate matched
 iteration-length study.
 
@@ -105,8 +105,8 @@ within their generation background when estimating uncertainty.
 Development reference
 ---------------------
 
-One scratch comparison on this development roster gave the following
-means across the six noisy families. All methods used Lanczos conversion.
+A prior development run on this roster gave the following means across
+the six noisy families. All methods used Lanczos conversion.
 The first refit used a limit of 35 function evaluations. Extending its 162
 distinct limited returns to 350 changed the overall mean Cauer error from
 1.619 to 1.617 K/W and left mean absolute resistance error near 0.032
@@ -119,7 +119,7 @@ percent. Median evaluation count on those 162 inputs was 45.
      - Cauer :math:`m_S` (K/W)
      - Foster :math:`m_R` (K/W)
      - Mean absolute total resistance error
-   * - Adaptive zero-origin ridge
+   * - Zero-origin ridge with a noise-selected penalty
      - 2.447
      - 1.000
      - 0.124 percent

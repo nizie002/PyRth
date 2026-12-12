@@ -18,7 +18,7 @@ import numpy as np
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from PyRth import Evaluation, transient_engine
-from PyRth._step_auto import select_step_method
+from PyRth._step_auto import select_ridge_penalty
 
 from .ridge_reference import MISSING, write
 from .six_case_design import (
@@ -27,7 +27,7 @@ from .six_case_design import (
 )
 from .six_case_scores import CAP_LIMIT, PORT_TOLERANCE, score_fit, score_pair
 
-METHODS = ("bounded_refit", "auto", "tuned_lowess_sure")
+METHODS = ("bounded_refit", "ridge", "tuned_lowess_sure")
 METRICS = (
     "m_s", "m_r", "signed_r_error_percent", "absolute_r_error_percent",
     "fixed_cauer", "fixed_cauer_strict", "fixed_coverage",
@@ -40,7 +40,7 @@ COMMON = dict(
 )
 SETTINGS = {
     "bounded_refit": dict(deconv_mode="bounded_refit", ridge_observability_weighted=False),
-    "auto": dict(deconv_mode="auto", ridge_observability_weighted=False),
+    "ridge": dict(deconv_mode="ridge", ridge_penalty=None, ridge_observability_weighted=False),
     "tuned_lowess_sure": dict(
         deconv_mode="bayesian", derivative_method="tuned_lowess_sure",
         tuned_lowess_minimum_support=12, bay_steps=1000, bay_solver="fft",
@@ -81,7 +81,7 @@ def fit_one(data, method):
     options = dict(COMMON, **SETTINGS[method])
     if method == "tuned_lowess_sure":
         time, impedance = data.T
-        noise_proxy = select_step_method(np.log(time), impedance).noise_fraction
+        noise_proxy = select_ridge_penalty(np.log(time), impedance).noise_fraction
         spread = float(np.ptp(impedance))
         options["expected_var"] = max(1e-10 * spread, noise_proxy * spread)
     return Evaluation().standard_module(dict(options, data=data))

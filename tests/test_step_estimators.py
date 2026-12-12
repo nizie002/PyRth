@@ -100,7 +100,6 @@ def test_bounded_refit_keeps_the_native_clock_and_bounds_an_unresolved_slow_pole
     })
 
     assert fit.selected_deconv_mode == "bounded_refit"
-    assert fit.step_selection.deconvolution == "bounded_refit"
     assert fit.ridge_penalty == fit.step_selection.penalty
     assert fit.step_fit_seed_grid_size >= len(fit.time_spec)
     assert fit.step_offset == 0.
@@ -111,7 +110,7 @@ def test_bounded_refit_keeps_the_native_clock_and_bounds_an_unresolved_slow_pole
     assert .999 * time[-1] <= np.exp(fit.crop_log_time[-1]) <= time[-1]
 
 
-@pytest.mark.parametrize("method", ["auto", "bounded_refit"])
+@pytest.mark.parametrize("method", ["ridge", "bounded_refit"])
 def test_zero_trace_can_be_predicted_without_a_passive_branch(method):
     t, _ = trace()
     model = Evaluation().standard_module({"data": np.column_stack((t, np.zeros_like(t))),
@@ -146,13 +145,58 @@ def test_default_log_fit_matches_fixed_ridge_with_the_selected_penalty(samples, 
     t = np.geomspace(1e-6, 8, samples)
     y = -np.expm1(-t / .2) + noise * np.random.default_rng(42).standard_normal(samples)
     params = {"data": np.column_stack((t, y))}
-    auto = Evaluation().standard_module(params)
+    adaptive = Evaluation().standard_module(params)
     fixed = Evaluation().standard_module(dict(params, deconv_mode="ridge", ridge_penalty=penalty))
-    assert auto.selected_deconv_mode == "ridge"
-    assert auto.selected_derivative_method == "analytic_foster"
-    assert auto.step_selection.penalty == penalty
+    assert adaptive.selected_deconv_mode == "ridge"
+    assert adaptive.selected_derivative_method == "analytic_foster"
+    assert adaptive.step_selection.penalty == penalty
     for field in ("crop_log_time", "therm_resist_fost", "cau_res", "cau_cap"):
-        np.testing.assert_array_equal(getattr(auto, field), getattr(fixed, field))
+        np.testing.assert_array_equal(getattr(adaptive, field), getattr(fixed, field))
+
+
+@pytest.mark.parametrize("noise,penalty,other_penalty", [(0., .002, .006), (.04, .006, .002)])
+def test_observability_weighting_preserves_the_adaptive_and_fixed_penalty_choices(noise, penalty, other_penalty):
+    t, y = trace(225)
+    noisy = y + noise * np.random.default_rng(42).standard_normal(len(t))
+    options = dict(data=np.column_stack((t, noisy)), ridge_observability_weighted=True)
+    adaptive = Evaluation().standard_module(dict(options, deconv_mode="ridge", ridge_penalty=None))
+    matched = Evaluation().standard_module(dict(options, ridge_penalty=penalty))
+    unmatched = Evaluation().standard_module(dict(options, ridge_penalty=other_penalty))
+
+    assert adaptive.step_selection.penalty == penalty
+    assert unmatched.ridge_penalty == other_penalty
+    np.testing.assert_array_equal(adaptive.time_spec, matched.time_spec)
+    assert np.max(np.abs(unmatched.time_spec - matched.time_spec)) > 1e-3
+    if noise:
+        unweighted = Evaluation().standard_module(dict(options, ridge_observability_weighted=False))
+        assert np.max(np.abs(adaptive.time_spec - unweighted.time_spec)) > 1e-4
+
+
+def test_measured_ridge_bootstrap_freezes_the_reference_penalty_for_replicas():
+    time, levels = trace()
+    # One large residual leaves the robust selection on its low-noise arm,
+    # while the residual variance yields replicas on the high-noise arm.
+    levels[len(levels) // 2] += .8
+    data = np.column_stack((time, levels))
+    evaluation = Evaluation()
+    result = evaluation.bootstrap_module({
+        "data": data, "ridge_observability_weighted": True, "log_time_size": 60,
+        "evaluation_type": "bootstrap_standard", "bootstrap_mode": "from_data",
+        "random_seed": 2026, "repetitions": 2,
+    })
+
+    assert result.step_selection.penalty == .002
+    assert evaluation.parameters["ridge_penalty"] is None
+    width = np.std(levels - result.imp_smooth_full)
+    rng = np.random.default_rng(2026)
+    for spectrum in result.boot_results_timeconst:
+        sampled = result.imp_smooth_full + rng.normal(0., width, len(time))
+        options = dict(data=np.column_stack((np.exp(result.log_time), sampled)),
+                       ridge_observability_weighted=True, log_time_size=60)
+        fixed = Evaluation().standard_module(dict(options, ridge_penalty=.002))
+        adaptive = Evaluation().standard_module(options)
+        assert adaptive.step_selection.penalty == .006
+        np.testing.assert_allclose(spectrum, fixed.time_spec, atol=1e-10)
 
 
 def test_repeated_timestamps_stay_in_the_fit_and_use_time_means_for_noise():
@@ -169,7 +213,7 @@ def test_repeated_timestamps_stay_in_the_fit_and_use_time_means_for_noise():
 def test_explicit_front_end_uses_bayesian_inversion(method):
     t, y = trace()
     model = Evaluation().standard_module({
-        "data": np.column_stack((t, y)), "derivative_method": method,
+        "data": np.column_stack((t, y)), "deconv_mode": "bayesian", "derivative_method": method,
         "expected_var": .001, "bay_steps": 50,
     })
     assert model.selected_deconv_mode == "bayesian"
@@ -177,10 +221,27 @@ def test_explicit_front_end_uses_bayesian_inversion(method):
     assert np.isfinite(model.cau_res).all()
 
 
+@pytest.mark.parametrize("mode", ["auto", "adaptive"])
+def test_removed_deconvolution_names_are_rejected(mode):
+    t, y = trace()
+    with pytest.raises(ValueError, match="deconv"):
+        Evaluation().standard_module({"data": np.column_stack((t, y)), "deconv_mode": mode})
+
+
+@pytest.mark.parametrize("mode", [None, "ridge", "bounded_refit", "compact_foster", "lasso"])
+def test_direct_step_modes_reject_an_explicit_derivative_front_end(mode):
+    t, y = trace()
+    options = {"data": np.column_stack((t, y)), "derivative_method": "monotone_spline"}
+    if mode is not None:
+        options["deconv_mode"] = mode
+    with pytest.raises(ValueError, match="derivative_method"):
+        Evaluation().standard_module(options)
+
+
 def test_tuned_lowess_can_reproduce_benchmark_minimum_support():
     time, levels = trace(81)
-    options = dict(data=np.column_stack((time, levels)), derivative_method="tuned_lowess_sure",
-                   expected_var=.001, log_time_size=70, bay_steps=10)
+    options = dict(data=np.column_stack((time, levels)), deconv_mode="bayesian",
+                   derivative_method="tuned_lowess_sure", expected_var=.001, log_time_size=70, bay_steps=10)
     default = Evaluation().standard_module(options)
     explicit = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=35))
     comparison = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=12))

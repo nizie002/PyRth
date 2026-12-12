@@ -15,7 +15,7 @@ from ._ensemble_workflows import (
 from ._estimator_strategies import LogResponse, available_response, validate_optimization_input
 from ._execution import Execution, Plan
 from ._model_workflows import build_theoretical_response, convolve_response, linear_impulse_response, refine_identification
-from ._step_auto import select_step_method
+from ._step_auto import select_ridge_penalty
 from ._step_fit import foster_response
 from ._workflows import run_standard_graph
 
@@ -95,8 +95,6 @@ def _fit_existing_source(
     response_grid: RealArray | None = getattr(source, "native_response_axis", None)
     if response_grid is not None:
         output._response_log_time = response_grid.copy()
-        output.selected_deconv_mode = getattr(source, "selected_deconv_mode", output.selected_deconv_mode)
-    output.step_selection = getattr(source, "step_selection", None)
     output.step_offset = float(getattr(source, "step_offset", 0.0))
     if response is not None:
         derivative = response.derivative.copy()
@@ -279,21 +277,14 @@ def _bootstrap_reference(
     rng = np.random.default_rng(seed) if seed is not None else np.random.default_rng()
     step_options = None
     parameters = read_parameters()
-    if parameters.get("deconv_mode") == parameters.get("derivative_method") == "auto":
+    if parameters.get("deconv_mode") == "ridge" and parameters.get("ridge_penalty") is None:
         decision = getattr(reference, "step_selection", None)
         if decision is None:
-            decision = select_step_method(
+            decision = select_ridge_penalty(
                 reference.theo_log_time if measured is None else projection.log_time,
                 reference.theo_impedance if measured is None else measured.center,
             )
-        step_options = {
-            "deconv_mode": decision.deconvolution,
-            "ridge_penalty": decision.penalty if parameters.get("ridge_penalty") is None else parameters["ridge_penalty"],
-            "ridge_observability_weighted": (
-                decision.weighted if parameters.get("ridge_observability_weighted") is None
-                else parameters["ridge_observability_weighted"]
-            ),
-        }
+        step_options = {"ridge_penalty": decision.penalty}
     source = getattr(reference, "_identification_workspace", reference)
     profile_ridge_level = (
         measured is not None

@@ -20,7 +20,7 @@ from tests.data.measurement_data import MOSFET_CALIB_DATA, MOSFET_TIM_DATA
 def mosfet_nodes():
     source = graph.Identify(
         MOSFET_TIM_DATA, input_mode="volt", calibration_data=MOSFET_CALIB_DATA,
-        fit_limits=(5e-4, 1e-3), grid_size=80, bayesian_steps=18,
+        fit_limits=(5e-4, 1e-3), grid_size=80,
     )
     fit = graph.Optimize(source, (1e-7, 100.), 300, 0.07, 2, 5e-4, "x_sampling")
     power = graph.Excitation(np.array([[0., 0.], [0.05, 1.], [0.19, 1.], [0.8, 0.]]), 0.004)
@@ -32,7 +32,7 @@ def identification_parameters(node):
     return dict(
         data=node.measurement, calib=node.calibration, input_mode=node.input_mode,
         lower_fit_limit=lower, upper_fit_limit=upper, power_step=node.power_step,
-        optical_power=node.optical_power, log_time_size=node.grid_size, bay_steps=node.bayesian_steps,
+        optical_power=node.optical_power, log_time_size=node.grid_size,
     )
 
 
@@ -219,7 +219,7 @@ def test_array_snapshots_and_views_reject_mutation_and_isolate_metadata():
     data = MOSFET_TIM_DATA.copy()
     calibration = MOSFET_CALIB_DATA.copy()
     raw_power = np.array([[0., 0.], [0.5, 1.], [1., 0.]])
-    source = graph.Identify(data, "volt", calibration, (5e-4, 1e-3), grid_size=80, bayesian_steps=18)
+    source = graph.Identify(data, "volt", calibration, (5e-4, 1e-3), grid_size=80)
     power = graph.Excitation(raw_power, 0.01)
     node = graph.Predict(source, power)
     execution = graph.Execution(graph.Plan((node, source)))
@@ -257,7 +257,7 @@ def test_array_snapshots_and_views_reject_mutation_and_isolate_metadata():
 
     # A new upstream source requires a new plan/context.
     changed = np.column_stack((result.model.time.array, 2 * result.model.impedance.array))
-    rebuilt = graph.Identify(changed, grid_size=80, bayesian_steps=18)
+    rebuilt = graph.Identify(changed, grid_size=80)
     with pytest.raises(ValueError, match="outside this plan"):
         execution.identify(rebuilt)
     rebuilt_result = graph.Execution(graph.Plan((rebuilt,))).identify(rebuilt)

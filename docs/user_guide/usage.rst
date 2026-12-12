@@ -36,35 +36,41 @@ For a first look at the mathematics, :ref:`two_branch_step` follows two
 time constants from a heating step to a fitted curve. :ref:`step_estimators`
 uses those same numbers to explain what the standard fit minimizes.
 
-``Evaluation.standard_module`` defaults to ``deconv_mode="auto"``. It fits
-dense passive ridge on both regular and thin log-time grids, choosing
-penalty 0.002 or 0.006 from the observed noise proxy. Set
-``ridge_penalty`` to override the automatic penalty.
-Inspect ``selected_deconv_mode``, ``selected_derivative_method`` and
-``step_selection`` for the selected route and its input diagnostics.
-Select an individual route by adding one of these settings to the usual
-parameters.
+- **Full-resolution structure function.** Use ``deconv_mode="ridge"`` or
+  omit it for the default. Ridge fits nonnegative resistances on a dense
+  Foster grid. ``ridge_penalty=None`` chooses 0.002 or 0.006 from the
+  observed noise. A positive numeric value fixes the base penalty. Set
+  ``ridge_observability_weighted=True`` to give weakly observed branches
+  larger penalties, independently of how the base value is set. The result
+  reports the value in ``ridge_penalty`` and records the automatic choice
+  in ``step_selection``. For an accuracy option, set
+  ``deconv_mode="bounded_refit"`` to refit occupied Foster bands and total
+  resistance against the native measurements, with time constants bounded
+  by the last observed time. See :ref:`bounded_free_total_refit` for the fit
+  and its convergence diagnostics.
+- **Classical network identification by deconvolution (NID).** Set
+  ``deconv_mode="bayesian"`` and ``derivative_method="tuned_lowess_sure"``
+  to use repaired LOWESS/SURE. Supply the noise standard deviation in
+  impedance units as ``expected_var``. The Bayesian backend is selected
+  automatically by default. To use the original LOWESS filter, set
+  ``derivative_method="legacy"``.
+- **Small Foster network.** Set ``deconv_mode="compact_foster"``. Use
+  ``compact_order`` to set the maximum number of branches. It defaults to
+  seven.
 
-- ``deconv_mode="ridge"`` fits a dense passive spectrum with a fixed
-  penalty. The unweighted preset is 0.002.
-  ``ridge_observability_weighted=True`` applies the observability weights.
-- ``derivative_method="tuned_lowess_sure"`` selects repaired LOWESS/SURE
-  with Bayesian inversion. Supply the noise standard deviation in
-  impedance units as ``expected_var``.
-- ``derivative_method="covariance_lowess"`` selects covariance-aware
-  smoothing with Bayesian inversion. ``smooth_derivative_endpoints=True``
-  applies the tapered endpoint treatment.
-- ``derivative_method="monotone_spline"`` selects an integrated monotone
-  spline with Bayesian inversion.
-- ``deconv_mode="bounded_refit"`` starts with adaptive ridge and refits
-  its occupied Foster bands and total resistance against the native measurements.
-  It limits the time constants to the last observed time. Inspect
-  ``step_fit_converged`` and ``step_fit_evaluations`` on the result.
-  See :ref:`bounded_free_total_refit`.
-- ``deconv_mode="compact_foster"`` fits an atomic model with at most
-  ``compact_order`` branches. The default order is seven.
-- ``deconv_mode="bayesian", derivative_method="legacy"`` reproduces the
-  original LOWESS and Bayesian pipeline with its existing settings.
+Other choices include covariance-aware LOWESS (``"covariance_lowess"``)
+with optional ``smooth_derivative_endpoints=True``, and integrated monotone
+splines (``"monotone_spline"``). Set either value as ``derivative_method``
+with ``deconv_mode="bayesian"``. The specialist spectrum modes are
+``"fourier"``, ``"lasso"`` for a sparse fit to the measured step, and
+``"adaptive_lasso"`` for a sparse fit weighted by a preliminary Bayesian
+spectrum. See :doc:`/theory/algorithms/lasso_deconvolution`.
+
+``Evaluation`` retains settings across calls. When switching an existing
+instance from an explicit derivative method back to ridge, set both
+``deconv_mode="ridge"`` and ``derivative_method="auto"``. Ridge computes the
+slope analytically from its Foster fit. A fresh ``Evaluation`` already uses
+these settings.
 
 To fit only the step and spectrum, set ``calc_struc=False``. The returned
 model's ``predict_step(times)`` evaluates the fitted step and
@@ -78,7 +84,9 @@ times and values. With a fitted measurement level on converted inputs,
 ``step_offset`` is reported separately from the passive network.
 
 Bootstrap starts from measured data or a theoretical reference and refits the
-replicas. The automatic ridge penalty stays fixed across those replicas.
+replicas. Ridge holds the automatically selected penalty fixed across
+replicas. Bounded refit with ``ridge_penalty=None`` reselects its seed penalty
+on each replica.
 Measured replicas retain the reference ridge level policy. A converted trace
 that fitted a constant continues to fit that constant in each replica.
 Replicas from theoretical impedance use zero impedance at the step origin.
@@ -88,7 +96,7 @@ to draw independent Gaussian noise.
 The resulting intervals describe that noise model.
 Compact fits put replica pole masses on a common axis for spectral
 percentiles and keep each replica's native Foster network for prediction.
-See :ref:`step_estimators` for the equations and selector.
+See :ref:`step_estimators` for the equations and penalty rule.
 
 To apply several power profiles to the same fitted model, pass the completed
 model to each prediction call.

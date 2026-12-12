@@ -58,7 +58,7 @@ test_cases_basic = [
             "output_dir": "tests/output/basic_test",
             "label": "MOSFET_adaptive",
             "input_mode": "volt",
-            "deconv_mode": "adaptive",
+            "deconv_mode": "adaptive_lasso",
             "log_time_size": 75,
             "bay_steps": 10,
             "struc_method": "sobhy",

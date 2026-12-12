@@ -64,8 +64,8 @@ class EvalDefaults:
         doc="float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.",
     )
     deconv_mode: str = doc_field(
-        default="auto",
-        doc="str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, bounded_refit, or compact_foster.",
+        default="ridge",
+        doc="str: Step identification method. Use ridge or bounded_refit for full-resolution structures, bayesian for classical inversion, or compact_foster for a small network. Specialist methods include fourier, lasso and adaptive_lasso.",
     )
     derivative_method: str = doc_field(
         default="auto",
@@ -84,12 +84,12 @@ class EvalDefaults:
     )
     ridge_penalty: float | None = doc_field(
         default=None,
-        doc="float: Positive passive ridge amplitude. None uses the automatic rule in auto and bounded_refit modes and the fixed preset in ridge mode.",
+        doc="float: Positive passive ridge amplitude. None selects the amplitude from the trace in ridge and bounded_refit. Set a number to fix it.",
         kw_only=True,
     )
-    ridge_observability_weighted: bool | None = doc_field(
-        default=None,
-        doc="bool: Increase ridge penalty for weakly observed columns. None follows the selected preset.",
+    ridge_observability_weighted: bool = doc_field(
+        default=False,
+        doc="bool: Increase the ridge penalty for weakly observed columns.",
         kw_only=True,
     )
     compact_order: int = doc_field(
@@ -257,10 +257,6 @@ class EvalDefaults:
         default=3,
         doc="int: Minimum index from which to start the derivative calculation.",
     )
-    opt_recalc_forward: bool = doc_field(
-        default=False,
-        doc="bool: Whether to recalculate the forward solution during optimization.",
-    )
     opt_use_extrapolate: bool = doc_field(
         default=True,
         doc="bool: Whether to use the extrapolated impedance curve during optimization.",
@@ -350,14 +346,6 @@ class EvalDefaults:
     infile_tco: Optional[str] = doc_field(
         default=None,
         doc="str | None: Input file path for T3ster calibration files.",
-    )
-    total_calls: int = doc_field(
-        default=1,
-        doc="int: Counter, possibly related to the number of analysis calls.",
-    )
-    fig_total_calls: int = doc_field(
-        default=1,
-        doc="int: Counter, possibly related to the number of figures generated.",
     )
 
 
@@ -662,6 +650,8 @@ def validate_and_merge_defaults(
 
     for key, value in params.items():
         if key not in _ALL_DEFAULT_KEYS:
+            if key in {"opt_recalc_forward", "total_calls", "fig_total_calls"}:
+                raise ValueError(f"{key} was removed. Delete it from the parameters.")
             logger.warning(
                 "Parameter %s is not a standard parameter and will be ignored.", key
             )

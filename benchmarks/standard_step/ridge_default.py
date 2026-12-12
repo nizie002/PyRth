@@ -91,7 +91,9 @@ def compare_low_noise(data, reference, sigma):
     _, truth_derivative = response(query, tau, mass)
     arms = {
         "default": {},
-        "tuned_lowess": {"derivative_method": "tuned_lowess_sure", "expected_var": sigma, "bay_steps": 1000},
+        "tuned_lowess": dict(
+            deconv_mode="bayesian", derivative_method="tuned_lowess_sure", expected_var=sigma, bay_steps=1000,
+        ),
     }
     for arm, options in arms.items():
         row = dict(arm=arm, error="")

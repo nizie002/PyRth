@@ -36,9 +36,12 @@ print(model.cau_res)  # Thermal resistance of each Cauer section in K/W
 ```
 
 The standard workflow also accepts temperature, calibrated voltage, and
-T3Ster recordings. Lanczos is the default Foster-to-Cauer converter. The
-[user guide](docs/user_guide/usage.rst) covers input formats, parameter
-sweeps, bootstrap, optimization, prediction and exporting CSVs and figures.
+T3Ster recordings. It uses passive ridge with a noise-selected penalty and
+Lanczos Foster-to-Cauer conversion by default. The
+[user guide](docs/user_guide/usage.rst) shows how to choose between
+full-resolution structures, classical deconvolution and a small Foster
+network. It also covers input formats, parameter sweeps, bootstrap,
+optimization, prediction and exports.
 The [theory guide](docs/theory.rst) describes the estimators and converters.
 
 ## Reproducing the benchmark
@@ -57,8 +60,9 @@ Foster spectra, and total resistance. Run the quick tier from this checkout:
 python -m benchmarks.standard_step.six_case --tier quick --out output/six-case-quick
 ```
 
-It compares adaptive ridge, the opt-in bounded free-total refit
-(`deconv_mode="bounded_refit"`), and tuned LOWESS/SURE with Bayesian inversion.
+It compares the default ridge fit, the opt-in bounded free-total refit
+(`deconv_mode="bounded_refit"`), and tuned LOWESS/SURE with Bayesian inversion
+(`deconv_mode="bayesian", derivative_method="tuned_lowess_sure"`).
 The output includes per-fit scores, paired physical changes, family-by-noise
 plots and example curves. [Case definitions, scores and tiers](docs/theory/algorithms/six_case_benchmark.rst)
 

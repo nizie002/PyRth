@@ -20,3 +20,8 @@ for the reference networks, scores and paired intervals.
 
 [Grid and noise summary](summary.csv) · [Paired effects](paired-effects.csv) ·
 [Low-noise control](low-noise-summary.csv) · [Run metadata](run.json)
+
+The archived tables and their run metadata were recorded before the explicit
+deconvolution settings. The replay uses the same adaptive ridge rule and
+explicitly selects Bayesian inversion for the LOWESS/SURE control. New runs
+record their own source fingerprints.

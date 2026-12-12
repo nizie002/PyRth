@@ -434,10 +434,12 @@ center,
    a_b(t_i)=a_\mathrm{center}(t_i)+\sigma\epsilon_{bi},
    \qquad \epsilon_{bi}\sim\mathcal N(0,1).
 
-PyRth passes every replica as an impedance trace. When both
-``deconv_mode`` and ``derivative_method`` are ``"auto"``, PyRth selects
-the ridge penalty and observability weighting using the reference and
-keeps those settings fixed across replicas.
+PyRth passes every replica as an impedance trace. With
+``deconv_mode="ridge"`` and ``ridge_penalty=None``, it uses the reference to
+select the penalty and holds it fixed across replicas. With
+``deconv_mode="bounded_refit"``, an automatic seed penalty is selected on
+each replica. The observability-weighting setting comes from the fit
+parameters.
 
 * ``bootstrap_mode="from_data"`` starts with the smoothed identification
   curve on the processed measurement times, including when the completed

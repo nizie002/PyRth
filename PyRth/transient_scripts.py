@@ -83,7 +83,13 @@ def _reuse_workspace(
     context = gp.get_context()
     precision = context.precision
     try:
-        return StructureFunction(options)
+        output = StructureFunction(options)
+        output.selected_deconv_mode = source.selected_deconv_mode
+        output.selected_derivative_method = source.selected_derivative_method
+        output.ridge_penalty = source.ridge_penalty
+        output.ridge_observability_weighted = source.ridge_observability_weighted
+        output.step_selection = source.step_selection
+        return output
     finally:
         context.precision = precision
 

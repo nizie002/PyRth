@@ -165,8 +165,8 @@ def test_bayesian_zero_handling_only_skips_zero_observations(solver):
 
 @pytest.mark.parametrize(("mode", "grid_size", "bay_solver"), [
     ("lasso", 6, "auto"),
-    ("adaptive", 4, "dense"),
-    ("adaptive", 4, "fft"),
+    ("adaptive_lasso", 4, "dense"),
+    ("adaptive_lasso", 4, "fft"),
 ])
 def test_lasso_recovers_resistance_and_impedance(mode, grid_size, bay_solver):
     # With these measurement times both grids include the two physical poles.

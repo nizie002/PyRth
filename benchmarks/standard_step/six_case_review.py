@@ -15,7 +15,7 @@ FAMILY_TITLES = {
     "line_interface": "Diffusion-line interface", "terminal": "Terminal resistance change",
 }
 STYLES = {
-    "auto": ("Adaptive ridge", "#2467a0", "--", "o"),
+    "ridge": ("Adaptive ridge", "#2467a0", "--", "o"),
     "bounded_refit": ("Bounded free-total refit", "#bd5610", "-", "^"),
     "tuned_lowess_sure": ("LOWESS/SURE + Bayesian", "#16755a", "-.", "s"),
 }
@@ -52,7 +52,7 @@ def _selected(tier, rows):
     deltas = []
     for key, paired in by_input.items():
         refit = paired.get("bounded_refit")
-        ridge = paired.get("auto")
+        ridge = paired.get("ridge")
         if refit and ridge and float(refit["noise_percent"]) > 0 and all(
             r["status"] != "failed" and r["m_s"] is not None and np.isfinite(r["m_s"])
             for r in (refit, ridge)

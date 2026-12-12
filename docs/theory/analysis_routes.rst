@@ -20,11 +20,14 @@ ladder and its structure function.
        :ref:`log-time coordinates <nid_logarithmic_time>`
      - Elapsed time in seconds and a step in K/W
    * - Measured step
-     - :ref:`Dense ridge <dense_ridge_fit>` fits passive heights.
-       Fix its penalty, use :ref:`automatic selection <ridge_penalty_selection>`,
-       or weight poorly resolved branches. :ref:`Compact Foster <compact_foster_fit>`
-       also moves the time constants. :doc:`Positive LASSO
-       <algorithms/lasso_deconvolution>` can set heights to zero.
+     - The default :ref:`dense ridge <dense_ridge_fit>` fits passive heights.
+       It :ref:`selects a penalty from the noise <ridge_penalty_selection>`
+       unless you fix its value. You can also give weakly observed branches
+       larger penalties. :ref:`Bounded refit <bounded_free_total_refit>`
+       adjusts occupied bands and total resistance. :ref:`Compact Foster
+       <compact_foster_fit>` fits a small network with movable time constants.
+       :doc:`Positive LASSO <algorithms/lasso_deconvolution>` can set heights
+       to zero.
      - Branch resistances and time constants, which predict the level and slope
    * - Measured step, for an inverse that uses the slope
      - :ref:`Legacy or tuned LOWESS/SURE <nid_lowess>` fits local lines.

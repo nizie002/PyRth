@@ -67,8 +67,8 @@ With or without refinement, PyRth keeps bins of at least
 :math:`R_i` and a capacitance :math:`C_i=\tau_i/R_i`. Discarding small
 positive bins can reduce the total. The retained values and coordinates
 are available as ``crop_time_spec`` and ``crop_log_time``. The
-``ridge`` and ``compact_foster`` modes use their fitted time constants
-and apply the same resistance cutoff.
+``ridge``, ``bounded_refit`` and ``compact_foster`` modes use their fitted
+time constants and apply the same resistance cutoff.
 
 Reconstructing a step from the spectrum
 ---------------------------------------

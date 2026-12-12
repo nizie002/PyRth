@@ -547,13 +547,20 @@ def test_legacy_registration_skips_an_explicit_reused_result_suffix():
     assert list(evaluation.modules.values()) == [source, reused, ordinary]
 
 
-def test_reused_optimization_retains_the_original_response_and_uses_call_local_selection(monkeypatch):
+@pytest.mark.parametrize("source_options,selected", [
+    ({}, ("ridge", "analytic_foster")),
+    ({"deconv_mode": "bayesian", "derivative_method": "monotone_spline"}, ("bayesian", "monotone_spline")),
+])
+def test_reused_optimization_retains_the_original_response_and_uses_call_local_selection(
+    monkeypatch, source_options, selected,
+):
     evaluation = Evaluation()
     options = {
         "data": trace(), "bay_steps": 12, "log_time_size": 60, "label": "identified",
         "struc_init_method": "x_sampling", "opt_model_layers": 2,
         "theo_time": [1e-6, 2.], "theo_time_size": 211, "theo_delta": 0.08,
         "identification_type": "other_sticky_selection",
+        **source_options,
     }
     original = evaluation.standard_module(options)
 
@@ -563,6 +570,7 @@ def test_reused_optimization_retains_the_original_response_and_uses_call_local_s
     monkeypatch.setattr(evaluation, "_standard_module", unexpected_identification)
     fit = evaluation.optimization_module({"model": original, "label": "fit"})
     assert fit.identification_type == "standard"
+    assert (fit.selected_deconv_mode, fit.selected_derivative_method) == selected
     assert not np.shares_memory(fit.imp_deriv_interp, original.imp_deriv_interp)
     assert not np.shares_memory(fit.log_time_pad, original.log_time_pad)
     original_prediction = evaluation.temperature_prediction_module({
@@ -572,6 +580,7 @@ def test_reused_optimization_retains_the_original_response_and_uses_call_local_s
         "model": fit, "evaluation_type": "standard",
         "power_data": np.array([[0., 1.], [2., 1.]]), "label": "reused_prediction",
     })
+    assert (reused_prediction.selected_deconv_mode, reused_prediction.selected_derivative_method) == selected
     np.testing.assert_array_equal(reused_prediction.reference_time, original_prediction.reference_time)
     np.testing.assert_array_equal(reused_prediction.predicted_temperature, original_prediction.predicted_temperature)
 

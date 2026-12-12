@@ -77,7 +77,6 @@ class Identify:
     power_step: float = 1.0
     optical_power: float = 0.0
     grid_size: int = 250
-    bayesian_steps: int = 1000
     _measurement: _Snapshot = field(init=False, repr=False)
     _calibration: _Snapshot | None = field(init=False, repr=False, default=None)
 
@@ -110,10 +109,8 @@ class Identify:
             abs(self.power_step) <= self.optical_power
         ):
             raise ValueError("net measurement power must be positive")
-        if not isinstance(self.grid_size, int) or not isinstance(self.bayesian_steps, int) or (
-            self.grid_size < 2 or self.bayesian_steps < 1
-        ):
-            raise ValueError("invalid identification grid size or iteration count")
+        if not isinstance(self.grid_size, int) or self.grid_size < 2:
+            raise ValueError("identification requires at least two grid points")
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -238,7 +235,6 @@ def _identify(node: Identify) -> Identification:
         "power_step": node.power_step,
         "optical_power": node.optical_power,
         "log_time_size": node.grid_size,
-        "bay_steps": node.bayesian_steps,
     }, StructureParameters())
     # StructureFunction configures the ambient MPFR context for legacy callers.
     # This graph uses Lanczos and restores the caller's precision even on failure.

@@ -114,6 +114,7 @@ test_cases_set = [
             "output_dir": "tests/output/set_test",
             "label": "standard_evaluation_set_gen_steps",
             "input_mode": "volt",
+            "deconv_mode": "bayesian",
             "iterable_keywords": ["bay_steps"],
             "bay_steps": range(1000, 10001, 1000),
             "evaluation_type": "standard",

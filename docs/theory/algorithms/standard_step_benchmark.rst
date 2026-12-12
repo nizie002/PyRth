@@ -57,7 +57,10 @@ device. Averaging the device results then gives the source's row below.
 The runner records failed fits separately and excludes them from its
 error means.
 
-.. list-table:: Held-band RMS with the standard estimator
+The recorded scores below used unweighted ridge with a noise-selected
+penalty, the estimator used by the current default.
+
+.. list-table:: Held-band RMS with noise-selected ridge
    :header-rows: 1
 
    * - Source

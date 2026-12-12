@@ -22,7 +22,7 @@ from PyRth._evaluation_graph import Execution, Plan
         ),
         ("theoretical_module", {}, ("THEORY",)),
         (
-            "standard_module_set", {"evaluation_type": "standard", "bay_steps": [8, 12]},
+            "standard_module_set", {"evaluation_type": "standard", "deconv_mode": "bayesian", "bay_steps": [8, 12]},
             ("SWEEP", "SWEEP_ROW", "STANDARD", "SWEEP_ROW", "STANDARD"),
         ),
         (
@@ -31,7 +31,7 @@ from PyRth._evaluation_graph import Execution, Plan
              "BOOTSTRAP_REPLICA", "OPTIMIZATION", "STANDARD"),
         ),
         (
-            "comparison_module", {"evaluation_type": "bootstrap_standard", "bay_steps": [8]},
+            "comparison_module", {"evaluation_type": "bootstrap_standard", "deconv_mode": "bayesian", "bay_steps": [8]},
             ("COMPARISON", "SWEEP", "SWEEP_ROW", "BOOTSTRAP", "THEORY",
              "BOOTSTRAP_REPLICA", "STANDARD", "BOOTSTRAP_REPLICA", "STANDARD"),
         ),
@@ -64,6 +64,12 @@ def test_public_workflows_execute_parent_and_child_plans(method, overrides, plan
     assert all(actual is planned for actual, planned in zip(observed, expected))
     for module in result if isinstance(result, list) else [result]:
         assert evaluation.modules[module.label] is module
+
+
+@pytest.mark.parametrize("name,value", [("opt_recalc_forward", False), ("total_calls", 1), ("fig_total_calls", 1)])
+def test_removed_input_keys_raise_with_the_parameter_name(name, value):
+    with pytest.raises(ValueError, match=name):
+        Evaluation().standard_module({"only_make_z": True, name: value})
 
 
 def test_stage_chains_and_snapshot_plans_validate_before_execution():

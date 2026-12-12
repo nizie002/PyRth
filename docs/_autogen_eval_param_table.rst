@@ -16,8 +16,8 @@ Standard Evaluation Parameters
 ``filter_parameter`` (default: 0.0)
     float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.
 
-``deconv_mode`` (default: "auto")
-    str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, bounded_refit, or compact_foster.
+``deconv_mode`` (default: "ridge")
+    str: Step identification method. Use ridge or bounded_refit for full-resolution structures, bayesian for classical inversion, or compact_foster for a small network. Specialist methods include fourier, lasso and adaptive_lasso.
 
 ``derivative_method`` (default: "auto")
     str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.
@@ -29,10 +29,10 @@ Standard Evaluation Parameters
     bool: Apply tapered endpoint smoothing with covariance_lowess.
 
 ``ridge_penalty`` (default: None)
-    float: Positive passive ridge amplitude. None uses the automatic rule in auto and bounded_refit modes and the fixed preset in ridge mode.
+    float: Positive passive ridge amplitude. None selects the amplitude from the trace in ridge and bounded_refit. Set a number to fix it.
 
-``ridge_observability_weighted`` (default: None)
-    bool: Increase ridge penalty for weakly observed columns. None follows the selected preset.
+``ridge_observability_weighted`` (default: False)
+    bool: Increase the ridge penalty for weakly observed columns.
 
 ``compact_order`` (default: 7)
     int: Maximum requested Foster branches for compact_foster, from 1 to 12.
@@ -157,9 +157,6 @@ Standard Evaluation Parameters
 ``min_index`` (default: 3)
     int: Minimum index from which to start the derivative calculation.
 
-``opt_recalc_forward`` (default: False)
-    bool: Whether to recalculate the forward solution during optimization.
-
 ``opt_use_extrapolate`` (default: True)
     bool: Whether to use the extrapolated impedance curve during optimization.
 
@@ -225,10 +222,4 @@ Standard Evaluation Parameters
 
 ``infile_tco`` (default: None)
     str | None: Input file path for T3ster calibration files.
-
-``total_calls`` (default: 1)
-    int: Counter, possibly related to the number of analysis calls.
-
-``fig_total_calls`` (default: 1)
-    int: Counter, possibly related to the number of figures generated.
 

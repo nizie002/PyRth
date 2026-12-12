@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 import logging
 from typing import TYPE_CHECKING, cast
-
-from ._derivative import Array
-from ._step_auto import select_step_method
 
 if TYPE_CHECKING:
     from ._kernel_types import RealArray
@@ -36,35 +32,27 @@ def run_deconvolution(module: StructureFunction) -> None:
         module.perf_monitor = cast(PerformanceMonitor, module.perf_monitor)
     mode = module.deconv_mode
     method = module.derivative_method
-    penalty = module.ridge_penalty
-    weighted = module.ridge_observability_weighted
-    if mode == "auto" and method == "auto":
-        with module.perf_monitor.section("step_auto_select"):
-            decision = select_step_method(cast(Array, module.log_time), cast(Array, module.impedance))
-        module.step_selection = decision
-        mode, method = decision.deconvolution, decision.derivative
-        penalty = decision.penalty if penalty is None else penalty
-        weighted = decision.weighted if weighted is None else weighted
-    elif mode == "auto":
-        mode = "bayesian"
-    elif mode == "bounded_refit" and penalty is None:
-        with module.perf_monitor.section("step_auto_select"):
-            decision = select_step_method(cast(Array, module.log_time), cast(Array, module.impedance))
-        module.step_selection = replace(decision, deconvolution=mode)
-        penalty = decision.penalty
-    module.selected_deconv_mode = mode
+    if mode in ("auto", "adaptive"):
+        raise ValueError(
+            f"deconv_mode={mode!r} was removed. Use 'ridge' for passive ridge, "
+            "'bayesian' for a derivative front end, or 'adaptive_lasso' for Bayesian-weighted LASSO."
+        )
     direct = mode in ("ridge", "bounded_refit", "compact_foster")
-    module.selected_derivative_method = (
-        "analytic_foster" if direct
-        else ("legacy" if method == "auto" else method)
-    )
+    if direct or mode == "lasso":
+        if method != "auto":
+            raise ValueError(
+                f"deconv_mode={mode!r} fits impedance directly. "
+                "Omit derivative_method or choose deconv_mode='bayesian' for a derivative front end."
+            )
+        module.selected_derivative_method = "foster_spectrum" if mode == "lasso" else "analytic_foster"
+    else:
+        module.selected_derivative_method = "legacy" if method == "auto" else method
+    module.selected_deconv_mode = mode
     logger.info("Running deconvolution for '%s' using mode '%s'", module.label, mode)
 
     if direct:
-        if penalty is None:
-            penalty = .006 if weighted else .002
         with module.perf_monitor.section("z_fit_direct"):
-            module.z_fit_direct(mode, penalty, bool(weighted))
+            module.z_fit_direct(mode)
         module.data_handlers.add("time_spec")
     elif mode == "lasso":
         with module.perf_monitor.section("z_fit_lasso"):
@@ -93,7 +81,7 @@ def run_deconvolution(module: StructureFunction) -> None:
                 module.perform_bayesian_deconvolution()
             # Add time_spec handler for Bayesian
             module.data_handlers.add("time_spec")
-        elif mode == "adaptive":
+        elif mode == "adaptive_lasso":
             logger.debug("Performing adaptive deconvolution for '%s'", module.label)
             with module.perf_monitor.section("bayesian_deconvolution"):
                 module.perform_bayesian_deconvolution()

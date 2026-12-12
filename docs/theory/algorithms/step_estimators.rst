@@ -76,10 +76,12 @@ Here :math:`y` is the vector of supplied impedance values and :math:`n`
 is the number of samples. :math:`\|v\|_2^2` means to square each entry
 of the vector :math:`v` and add the squares.
 Increasing :math:`\lambda_j` makes a large resistance on that branch more
-costly. The default chooses the penalty from the observed trace as described
-under :ref:`ridge_penalty_selection`. For explicit ``deconv_mode="ridge"``
-the same fit uses a fixed penalty. The grid spans :math:`x_1-1` to
-:math:`x_n+1` in log time, with target spacing 0.12 and 20--320 candidates.
+costly. ``deconv_mode="ridge"`` is the default step estimator. With
+``ridge_penalty=None`` it chooses the base penalty from the observed trace
+as described under :ref:`ridge_penalty_selection`. Give ``ridge_penalty``
+a positive numeric value to fix that base penalty. The grid spans
+:math:`x_1-1` to :math:`x_n+1` in log time, with target spacing 0.12 and
+20--320 candidates.
 
 **Solve for one branch by hand.** Suppose one time constant is known.
 Record the step at :math:`t=\tau\ln 2,\tau\ln 4,\tau\ln 8`. The fractions
@@ -106,11 +108,11 @@ residual :math:`\lambda_j R_j` to the data residuals
 :math:`(AR-y)/\sqrt n`. The sum of squares of these stacked rows is exactly
 the stated objective. A nonnegative least-squares solver chooses the heights.
 
-**How the optional weights change this fit.** With explicit
-``deconv_mode="ridge"``, the default base penalty is 0.002 for the
-unweighted fit and 0.006 when ``ridge_observability_weighted=True``.
-Set ``ridge_penalty`` to supply the base :math:`\lambda` yourself.
-Let :math:`P` subtract the sample mean. With
+**How the optional weights change this fit.** With
+``ridge_observability_weighted=True``, PyRth increases the branch penalty for
+columns that vary little over the observed window. The same choice of base
+:math:`\lambda` applies to both weighted and unweighted fits. Let :math:`P`
+subtract the sample mean. With
 :math:`s_j=\|P A_{:j}\|_2/\sqrt{n}` the weight is
 
 .. math::
@@ -125,8 +127,7 @@ multiplier is 1. At :math:`s_j=0.15` it is :math:`1+4(2-1)=5`. Thus a
 base of 0.006 becomes 0.030 for this branch. The squared penalty for
 the same proposed resistance is 25 times as large. These weights apply
 to candidate branch heights. Each data residual keeps its original
-weight. With ``deconv_mode="auto"``, enabling these weights applies them
-to the base penalty selected for that trace or explicitly supplied.
+weight.
 
 A very fast branch can have almost the same value at every measured time.
 A very slow branch can also vary little because little of its rise is
@@ -204,8 +205,9 @@ timestamp. Construct the ordinary ridge dictionary, retain its points
 strictly below :math:`T`, and include :math:`T` itself. For supplied
 impedance the model has its physical zero at the step origin. A cut at the
 start leaves the first retained timestamp and level in their original
-coordinates. The seed uses the :ref:`adaptive penalty <ridge_penalty_selection>`
-unless a penalty is supplied. Limiting the slowest candidate to :math:`T`
+coordinates. The seed follows the same :ref:`ridge penalty rule
+<ridge_penalty_selection>` and optional observability weighting as the
+default fit. Limiting the slowest candidate to :math:`T`
 restricts the possible allocation of resistance to a slowly rising tail.
 A physical mode slower than this bound can still contribute to the record.
 
@@ -604,13 +606,10 @@ the scale of one reading. The square root in the general formula does the
 same for unequal spacing. PyRth uses a median-based estimate of the size
 of these discrepancies to choose the penalty.
 
-With ``deconv_mode="auto"`` and ``derivative_method="auto"`` (the package
-defaults), PyRth fits one dense passive spectrum on the supplied timestamps.
-Specifying a derivative front end while leaving the deconvolution mode
-automatic routes its slope to Bayesian inversion instead. The same estimator handles regular and thin log-time traces
-for prediction or Cauer recovery. With no explicit ``ridge_penalty``,
-the default sets :math:`\lambda=0.006` for a noise proxy at or above 0.4%
-of the measured impedance range and :math:`\lambda=0.002` below it.
+For both ``deconv_mode="ridge"`` and ``deconv_mode="bounded_refit"``,
+``ridge_penalty=None`` sets :math:`\lambda=0.006` for a noise proxy at
+or above 0.4% of the measured impedance range and :math:`\lambda=0.002`
+below it. If you supply a numeric penalty, PyRth uses that value instead.
 
 For :math:`x_i=\ln t_i`, let
 :math:`w_i=(x_i-x_{i-1})/(x_{i+1}-x_{i-1})`. The standardized residual
@@ -641,8 +640,8 @@ this proxy on a thin grid, and correlated noise can lower it. For
 repeated timestamps, the selector uses the mean level at each distinct
 time and the spectrum fit retains every observation. Fewer than three
 distinct times gives the lower penalty. A constant step has a zero
-noise proxy. Sampling and terminal-rise statistics in ``step_selection``
-are diagnostics. The penalty rule uses the noise proxy alone.
+noise proxy. The automatic choice records the noise fraction, selected
+penalty and reason in ``step_selection``.
 
 .. _adaptive_ridge_evaluation:
 
@@ -651,10 +650,10 @@ are diagnostics. The penalty rule uses the noise proxy alone.
 How the automatic ridge penalty performed on known networks
 -----------------------------------------------------------
 
-On 64 synthetic reference networks, the benchmark compared the default with
-fixed penalties of 0.002 and 0.006 across two time grids and four noise
-levels (512 paired inputs). All three methods used the same positive Foster
-fit and Lanczos converter. See :ref:`synthetic_step_scores` for the reference
+The recorded benchmark compared noise-selected ridge with fixed penalties
+of 0.002 and 0.006 on 64 synthetic reference networks across two time grids
+and four noise levels (512 paired inputs). All three settings used the same
+unweighted positive Foster fit and Lanczos converter. See :ref:`synthetic_step_scores` for the reference
 networks, finite spectral interval and treatment of missing ladder coverage. The :download:`grid and noise summary
 <../../../benchmarks/standard_step/results/ridge_default/summary.csv>` reports
 structure and spectrum errors, and the :download:`paired comparisons
@@ -675,12 +674,14 @@ the lowest pooled mean on this panel. The :ref:`measured benchmark
 When to select the tuned LOWESS/SURE derivative
 -----------------------------------------------
 
-Use ``derivative_method="tuned_lowess_sure"`` for the repaired
-first-order LOWESS/SURE window selector. It uses half-span bounds of 0.35--3.0 natural-log units
-and analytic leverage. The default ``tuned_lowess_minimum_support=35`` targets at least 35
-samples per window, capped at the trace length. The six-case benchmark
-sets this parameter to 12 for its independently tuned comparison. The tuned front end requires at least four distinct,
-strictly increasing timestamps.
+Set ``deconv_mode="bayesian"`` and
+``derivative_method="tuned_lowess_sure"`` to use the repaired first-order
+LOWESS/SURE window selector followed by Bayesian inversion. The selector
+uses half-span bounds of 0.35--3.0 natural-log units and analytic leverage.
+The default ``tuned_lowess_minimum_support=35`` targets at least 35 samples
+per window, capped at the trace length. The six-case benchmark sets it to
+12 for its independently tuned comparison. The tuned front end requires at
+least four distinct, strictly increasing timestamps.
 Set ``expected_var`` to the noise standard deviation in impedance units.
 The low-noise setting reduces the SURE variance penalty, which can favor
 narrower windows when the sampling provides sufficient local support.
