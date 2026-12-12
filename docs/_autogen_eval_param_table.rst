@@ -29,7 +29,7 @@ Analysis settings
     int | float: Index to cut data; points above this index are excluded from the transient analysis.
 
 ``deconv_mode`` (default ``"ridge"``)
-    str: Step identification. Choose ridge (default), bounded_refit, adaptive_foster, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.
+    str: Step identification. Choose ridge (default), bounded_refit, poles_or_line, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.
 
 ``derivative_method`` (default ``"auto"``)
     str: How to estimate the slope before inversion. auto uses LOWESS/SURE for slope-based inversion. Choices are lowess_sure, covariance_lowess and monotone_spline. Leave auto for direct fits.

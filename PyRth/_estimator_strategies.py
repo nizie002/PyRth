@@ -14,7 +14,7 @@ import numpy as np
 
 from .identification.bounded_refit import bounded_refit_spectrum_grid
 from .identification.compact_foster import compact_bounds
-from .identification.dispatch import MOVABLE_SPECTRA, NETWORK_SOLVERS
+from .identification.dispatch import OFF_GRID_METHODS, NETWORK_SOLVERS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -123,7 +123,7 @@ def _replica_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray]:
     spectrum_grid = cast("RealArray", model.log_time_pad)
     spectrum = cast("RealArray", model.time_spec)
     mode = getattr(model, "selected_deconv_mode", None)
-    if mode not in MOVABLE_SPECTRA:
+    if mode not in OFF_GRID_METHODS:
         return spectrum_grid, spectrum
     # Rebin fitted atoms onto a common axis for ensemble percentiles.
     # This leaves each replica's physical network and derivative intact.
@@ -155,7 +155,7 @@ def _standard_replica(model: StructureFunction) -> ReplicaResult:
 def _standard_comparison(model: StructureFunction) -> SpectrumAndStructure:
     grid = cast("RealArray", model.log_time_pad)
     spectrum = cast("RealArray", model.time_spec)
-    if model.selected_deconv_mode in MOVABLE_SPECTRA:
+    if model.selected_deconv_mode in OFF_GRID_METHODS:
         # The integrator linearly interpolates cumulative R. A zero-mass knot
         # just before each fitted pole preserves its jump. The constant tails
         # also give a one-pole fit a finite comparison domain.

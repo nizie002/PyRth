@@ -9,8 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Identification architecture
 
-- Fit movable Foster branches or a diffusion line with `adaptive_foster`.
-  Fit a positive ladder directly with `smooth_cauer` or the experimental
+- Compare movable Foster branches with uniform, two-section and tapered
+  diffusion lines using `poles_or_line`. This replaces the development name
+  `adaptive_foster`. Read `step_fit_choice` for the selected model. For
+  `tapered_diffusion_line`,
+  `taper_radius_ratio` reports its effective outlet-to-inlet radius ratio.
+- Fit a positive ladder directly with `smooth_cauer` or the experimental
   `generalized_cauer`. Keep the fitted ladder for the structure function.
 - Read `total_resistance`, `reconstruction_rmse`, `step_fit_choice` and
   `structure_source` from the standard result. Ridge remains the default.

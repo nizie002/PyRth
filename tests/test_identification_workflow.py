@@ -23,7 +23,7 @@ def test_checkout_and_public_version_agree():
     assert PyRth.__version__ == tomllib.loads(project.read_text())["project"]["version"]
 
 
-@pytest.mark.parametrize("method", ["smooth_cauer", "generalized_cauer", "adaptive_foster"])
+@pytest.mark.parametrize("method", ["smooth_cauer", "generalized_cauer", "poles_or_line"])
 def test_direct_step_workflow_returns_a_single_consistent_model(method):
     data = trace()[15:]  # The first available level is already above zero.
     model = Evaluation().standard_module({
@@ -44,8 +44,8 @@ def test_direct_step_workflow_returns_a_single_consistent_model(method):
     np.testing.assert_allclose(model.back_imp[[0, -1]], fitted[[0, -1]])
     np.testing.assert_allclose(model.back_imp_deriv[[0, -1]], slope[[0, -1]])
     np.testing.assert_allclose(model.diff_struc, model.cau_cap[1:] / model.cau_res[1:], rtol=2e-9)
-    if method == "adaptive_foster":
-        assert model.structure_source == "lanczos" and model.step_fit_choice == "movable"
+    if method == "poles_or_line":
+        assert model.structure_source == "lanczos" and model.step_fit_choice == "movable_foster_poles"
         assert model.reconstruction_rmse < 1e-7
     else:
         assert model.structure_source == "direct" and len(model.cau_res) == 48
@@ -95,7 +95,7 @@ def test_direct_fit_can_be_reused_for_prediction():
     assert model.structure_source == "direct"
 
 
-@pytest.mark.parametrize("method", ["adaptive_foster", "smooth_cauer", "generalized_cauer"])
+@pytest.mark.parametrize("method", ["poles_or_line", "smooth_cauer", "generalized_cauer"])
 def test_step_option_conflict_points_to_derivative_route(method):
     with pytest.raises(ValueError, match="fits impedance directly"):
         Evaluation().standard_module(dict(data=trace(), deconv_mode=method, derivative_method="lowess_sure"))
@@ -121,7 +121,7 @@ def test_spectrum_export_is_independent_of_backward_outputs(tmp_path, derivative
         np.testing.assert_allclose(slope, model.predict_step(query)[1])
 
 
-@pytest.mark.parametrize("method", ["adaptive_foster", "smooth_cauer", "generalized_cauer", "bounded_refit", "compact_foster"])
+@pytest.mark.parametrize("method", ["poles_or_line", "smooth_cauer", "generalized_cauer", "bounded_refit", "compact_foster"])
 def test_changing_response_grid_preserves_the_physical_comparison(method):
     from PyRth._estimator_strategies import _standard_comparison
     from PyRth.utils.optimizer_utils import l2_norm_time_const

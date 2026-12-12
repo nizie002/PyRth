@@ -333,7 +333,7 @@ def test_long_trace_ridge_qr_matches_dense_objective(fit_offset, weighted):
     np.testing.assert_allclose(fit.resistance, expected, atol=2e-8)
 
 
-@pytest.mark.parametrize("method", ["compact_foster", "bounded_refit", "smooth_cauer", "generalized_cauer", "adaptive_foster"])
+@pytest.mark.parametrize("method", ["compact_foster", "bounded_refit", "smooth_cauer", "generalized_cauer", "poles_or_line"])
 def test_moving_pole_bootstrap_has_independent_response_and_spectrum_grids(method):
     t, y = trace()
     result = Evaluation().bootstrap_module({

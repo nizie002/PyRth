@@ -18,8 +18,17 @@ With the usual full analysis, the returned object provides these values.
      - Read from ``model``
    * - Which samples entered the fit?
      - ``time`` (s) and ``impedance`` (K/W)
-   * - Which model was chosen?
-     - ``step_fit_choice`` and ``structure_source``
+   * - Which method ran?
+     - ``selected_deconv_mode``, for example ``poles_or_line``
+   * - Which physical model did it select?
+     - ``step_fit_choice``, for example ``tapered_diffusion_line``.
+       See :ref:`the four possible choices <poles_or_line>`.
+   * - Where did the structure come from?
+     - ``structure_source`` gives ``direct`` for a fitted line or ladder,
+       or the converter name for a fitted spectrum.
+   * - How much does a fitted line widen or narrow?
+     - ``taper_radius_ratio`` gives outlet radius divided by inlet radius
+       for a :ref:`tapered line <tapered_line>`. Otherwise it is ``None``.
    * - What is the predicted response?
      - ``predict_step(times)`` returns impedance and slope against natural log time, both in K/W
    * - How closely did the model match the input?

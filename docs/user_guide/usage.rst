@@ -232,10 +232,15 @@ uses those same numbers to explain what the standard fit minimizes.
   resistances found by the initial fit. It uses the original readings
   and limits time constants to the last observed time. See :ref:`bounded_free_total_refit` for the fit
   and its convergence diagnostics.
-- **A few distinct time constants or a diffusion line.** Set ``deconv_mode="adaptive_foster"``
-  to compare up to eight fitted time constants with two models of heat
-  flow along a line. One line is uniform and the other has two sections. Inspect ``step_fit_choice`` for ``movable``, ``uniform`` or
-  ``two_section``. See :ref:`adaptive_foster`.
+- **A few distinct time constants or a diffusion line.** Set ``deconv_mode="poles_or_line"``
+  to compare up to eight movable time constants with three descriptions
+  of diffusion. Read ``step_fit_choice`` for ``movable_foster_poles``, ``uniform_diffusion_line``,
+  ``two_section_diffusion_line`` or ``tapered_diffusion_line``. The last three fit a physical line and
+  derive its Foster spectrum afterward. See :ref:`poles_or_line`.
+  When a :ref:`tapered line <tapered_line>` wins, ``taper_radius_ratio``
+  gives the effective radius at the sink divided by that at the source.
+  Values above one mean widening and values below one mean narrowing.
+  For other choices this field is ``None``.
 - **Distributed heat path.** Set ``deconv_mode="smooth_cauer"`` to fit a
   positive 48-rung ladder with smooth heat capacity per unit resistance.
   The experimental ``"generalized_cauer"`` allows up to two changes in
@@ -276,7 +281,7 @@ reuse the impedance array from :ref:`measurement_inputs`.
 
    from PyRth import Evaluation
 
-   model = Evaluation().standard_module(dict(data=data, deconv_mode="adaptive_foster"))
+   model = Evaluation().standard_module(dict(data=data, deconv_mode="poles_or_line"))
    z, slope = model.predict_step(data[:, 0])
    print(model.step_fit_choice, model.step_fit_converged, model.step_fit_evaluations)
    print(model.total_resistance, model.reconstruction_rmse)
@@ -393,7 +398,7 @@ Measured replicas retain the reference ridge level policy. A converted trace
 that fitted a constant continues to fit that constant in each replica.
 Replicas from theoretical impedance use zero impedance at the step origin.
 Measured bootstrap with ridge, bounded refit, compact Foster,
-adaptive Foster, smooth Cauer, generalized Cauer,
+``poles_or_line``, smooth Cauer, generalized Cauer,
 covariance-aware LOWESS or monotone spline uses the standard deviation
 of the fitted residuals to draw independent Gaussian noise. With
 LOWESS/SURE, PyRth fits that noise width to the residual histogram.

@@ -37,6 +37,8 @@ def cumulative_spectrum(tau, mass, bounds):
 def fit_description(model):
     """Name the physical model actually returned by the solver."""
     choice = model.step_fit_choice
+    if choice == "tapered_diffusion_line":
+        return f"tapered diffusion line, outlet/inlet radius = {model.taper_radius_ratio:.4g}"
     if choice == "ridge":
         weighted = "weighted " if model.ridge_observability_weighted else ""
         return f"{weighted}ridge, penalty {model.ridge_penalty:g}"
@@ -52,9 +54,9 @@ def fit_description(model):
         return f"{derivative} + {model.bay_steps:,} Bayesian updates{suffix}"
     return {
         "lasso": "LASSO",
-        "movable": "movable Foster time constants",
-        "uniform": "uniform diffusion line",
-        "two_section": "two-section diffusion line",
+        "movable_foster_poles": "movable Foster poles",
+        "uniform_diffusion_line": "uniform diffusion line",
+        "two_section_diffusion_line": "two-section diffusion line",
         "smooth_cauer": "smooth heat capacity per resistance",
         "generalized_cauer": "smooth profile with abrupt changes",
         "bounded_refit": "Foster bands fitted within the recorded duration",

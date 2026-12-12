@@ -51,15 +51,15 @@ step to the thermal network. To export this view for your own data, set
 
 Choose a physical description by adding one `deconv_mode` to the dictionary.
 
-| Mode | When to try it |
-| --- | --- |
-| `ridge` (default) | Start with a dense nonnegative spectrum. |
-| `bounded_refit` | Allow the occupied Foster bands and total resistance to move within the measured duration. |
-| `adaptive_foster` | Compare movable poles with a uniform or two-section diffusion line on the same step. |
-| `smooth_cauer` | Fit a ladder whose heat capacity per unit resistance changes gradually. |
-| `generalized_cauer` (experimental) | Allow up to two jumps in that smooth profile. |
-| `bayesian` | Use classical network identification with a LOWESS/SURE derivative. |
-| `compact_foster` | Limit the number of branches for a small circuit. |
+| What PyRth fits first | Mode | When to try it |
+| --- | --- | --- |
+| Foster spectrum | `ridge` (default) | Fit nonnegative resistances on fixed time constants. |
+| Foster spectrum | `bounded_refit` | Move occupied bands and refit the total resistance. Limit time constants to the record duration. |
+| Foster spectrum | `compact_foster` | Limit the number of branches for a small circuit. |
+| Choice of model | `poles_or_line` | Compare movable Foster poles with uniform, two-section and tapered diffusion lines. |
+| Cauer ladder | `smooth_cauer` | Fit a ladder whose heat capacity per unit resistance changes gradually. |
+| Cauer ladder | `generalized_cauer` (experimental) | Allow up to two jumps in that smooth profile. |
+| Log-time slope | `bayesian` | Smooth the step with LOWESS/SURE and invert the slope to estimate a Foster spectrum. |
 
 The standard workflow also accepts temperature, calibrated voltage, and
 T3Ster recordings. It uses passive ridge with a noise-selected penalty and
@@ -70,6 +70,16 @@ network. It also covers input formats, parameter sweeps, bootstrap,
 optimization, prediction and exports.
 The [theory guide](docs/theory.rst) describes the estimators and converters.
 For the tested strengths and limitations of each route, see [Choosing a method by the quantity you need](docs/theory/method_evidence.rst).
+
+### Following a widening heat path
+
+With `deconv_mode="poles_or_line"`, inspect `model.step_fit_choice` to
+see which description won. If it is `"tapered_diffusion_line"`, the fit estimated how
+the radius changes along a diffusion line. A `model.taper_radius_ratio`
+of 2 means the effective radius doubles from source to sink. The line
+determines the Cauer ladder, which in turn supplies the equivalent
+Foster spectrum. Other choices return `None` for the ratio.
+[See how a changing area affects the step and structure](docs/theory/algorithms/poles_or_line.rst#a-heat-path-that-widens-or-narrows).
 
 ## Reproducing the benchmark
 
@@ -97,7 +107,7 @@ To compare the new methods alongside those references, run
 
 ```bash
 python -m benchmarks.standard_step.six_case --tier quick --panel six_case \
-  --methods adaptive_foster smooth_cauer generalized_cauer bounded_refit ridge lowess_sure \
+  --methods poles_or_line smooth_cauer generalized_cauer bounded_refit ridge lowess_sure \
   --out output/v2-six
 ```
 

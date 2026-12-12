@@ -249,12 +249,15 @@ family weights.
    do
        OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m benchmarks.standard_step.six_case \
            --tier quick --panel "$panel" --out "output/quick-$panel" \
-           --methods adaptive_foster smooth_cauer generalized_cauer bounded_refit ridge lowess_sure
+           --methods poles_or_line smooth_cauer generalized_cauer bounded_refit ridge lowess_sure
    done
 
-* ``adaptive_foster`` compares movable poles, a uniform line and a
-  two-section line. The pole solution uses Lanczos. A winning line supplies
-  its own discretized ladder.
+* ``poles_or_line`` compares movable poles with uniform, two-section
+  and :ref:`tapered <tapered_line>` diffusion lines. The pole solution
+  uses Lanczos. A winning line supplies its own discretized ladder.
+  For ``step_fit_choice=tapered_diffusion_line``, ``taper_radius_ratio`` in ``scores.csv``
+  records the fitted outlet radius divided by the inlet radius.
+  Other rows leave this field empty.
 * ``smooth_cauer`` fits a positive ladder with smooth log capacity density.
   ``generalized_cauer`` also tests localized jumps in that density. Both
   return their fitted ladders directly.
@@ -328,7 +331,14 @@ deeper section halves its resistance and multiplies its capacity by
 :math:`7/3`. Three further variants taper the most resistive section to
 produce the 1, 3 and 9 mK/W continuum contrasts.
 
-**Heat-spreading controls.** Match only the stack resistance and half-rise
+**Heat-spreading controls.** Use ``--panel spreading`` to check whether
+the fit recognizes widening and narrowing, and whether it incorrectly
+chooses a taper on a uniform line or an abrupt change. These controls
+represent a single slab. Use ``--panel device`` to see what happens when
+only part of a longer stack changes shape. The fitted taper always spans
+the entire path.
+
+Match only the stack resistance and half-rise
 time with a uniform slab. Compare that slab with widening, constriction
 and an abrupt two-section control with equal resistances and a 20/80
 capacity split. Both device-based panels use a 720-cell heat balance with

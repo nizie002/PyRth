@@ -28,8 +28,10 @@ sample we add the two contributions and give PyRth only the time and the sum.
 .. literalinclude:: examples/first_steps.py
    :language: python
 
-Here ``adaptive_foster`` lets the time constants move during fitting. This
-makes it easy to check the answer on a clean example. If you omit the
+Here ``poles_or_line`` compares two descriptions. Can a few exponential
+rises explain the data, or does heat spread along a continuous path?
+The example prints ``movable_foster_poles``. PyRth chose the first description
+and found the two time constants in the input. If you omit the
 ``deconv_mode`` line, the default ``ridge`` method can spread resistance
 over several nearby times.
 

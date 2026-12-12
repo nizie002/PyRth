@@ -90,6 +90,7 @@ def _reuse_workspace(
         output.ridge_observability_weighted = source.ridge_observability_weighted
         output.step_selection = source.step_selection
         output.step_fit_choice = source.step_fit_choice
+        output.taper_radius_ratio = source.taper_radius_ratio
         return output
     finally:
         context.precision = precision

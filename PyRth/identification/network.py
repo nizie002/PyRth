@@ -19,6 +19,7 @@ class IdentifiedNetwork:
     evaluations: int
     resistance: Float64Array | None = None
     capacitance: Float64Array | None = None
+    taper_radius_ratio: float | None = None
 
 
 def cauer_modes(

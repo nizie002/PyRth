@@ -11,13 +11,14 @@ evaluation = Evaluation()
 model = evaluation.standard_module({
     "data": np.column_stack((time, impedance)),
     "input_mode": "impedance",
-    "deconv_mode": "adaptive_foster",
+    "deconv_mode": "poles_or_line",
     "look_at_network": True,
     "output_dir": "results",
     "label": "two_times",
 })
 
 level, slope = model.predict_step(np.array([1.0]))
+print("Selected model", model.step_fit_choice)
 print(f"Impedance after one second = {level[0]:.3f} K/W")
 print(f"Log-time slope there = {slope[0]:.3f} K/W")
 print(f"Total thermal resistance = {model.total_resistance:.3f} K/W")

@@ -492,7 +492,7 @@ parameters.
 * ``bootstrap_mode="from_data"`` starts with the smoothed identification
   curve on the processed measurement times, including when the completed
   fits will be refined RC lines. With ridge, bounded refit, compact
-  Foster, adaptive Foster, both direct Cauer methods, covariance-aware
+  Foster, ``poles_or_line``, both direct Cauer methods, covariance-aware
   LOWESS or monotone spline, let :math:`e_i` be the
   measured impedance minus the smooth curve. The noise width is the
   population standard deviation
@@ -592,7 +592,7 @@ scores measure different aspects of the result.
   linear interpolation on the union of both grids inside their common
   log-time-constant interval, then applies the trapezoidal rule. This
   measures how much resistance has accumulated by each time constant.
-  For bounded refit, compact and adaptive Foster, and the two direct
+  For bounded refit, compact Foster, ``poles_or_line`` and the two direct
   Cauer fits, the comparison
   inserts a point just before each pole to preserve its jump during
   interpolation. The cumulative curve extends at least one natural-log

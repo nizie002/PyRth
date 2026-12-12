@@ -120,7 +120,7 @@ def test_fourier_overview_labels_the_smoother_and_filter():
 
 def test_one_section_network_has_a_visible_point_and_a_limit_label():
     model = SimpleNamespace(
-        output_dir="", label="partial", step_fit_choice="movable", step_fit_converged=False,
+        output_dir="", label="partial", step_fit_choice="movable_foster_poles", step_fit_converged=False,
         log_time_size=250, time=np.array([.1, 1.]), impedance=np.array([.1, .6]),
         predict_step=lambda t: (-np.expm1(-t), t*np.exp(-t)),
         crop_log_time=np.array([0.]), therm_resist_fost=np.ones(1), total_resistance=1.,

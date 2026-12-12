@@ -41,7 +41,7 @@ COMMON = dict(
     look_at_backwards_impedance=False, look_at_backwards_imp_deriv=False,
 )
 SETTINGS = {
-    "adaptive_foster": dict(deconv_mode="adaptive_foster"),
+    "poles_or_line": dict(deconv_mode="poles_or_line"),
     "smooth_cauer": dict(deconv_mode="smooth_cauer"),
     "generalized_cauer": dict(deconv_mode="generalized_cauer"),
     "bounded_refit": dict(deconv_mode="bounded_refit", ridge_observability_weighted=False),
@@ -141,6 +141,7 @@ def fit_physical_case(job, *, bay_steps=1_000):
                 selected_deconv_mode=run.selected_deconv_mode,
                 selected_derivative_method=run.selected_derivative_method,
                 step_fit_choice=getattr(run, "step_fit_choice", None),
+                taper_radius_ratio=run.taper_radius_ratio,
                 step_fit_converged=getattr(run, "step_fit_converged", None),
                 step_fit_evaluations=getattr(run, "step_fit_evaluations", None),
                 structure_source=run.structure_source,

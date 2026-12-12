@@ -151,6 +151,7 @@ class StructureFunction(dbase.StructureParameters):
         self.step_offset = 0.0
         self._native_network: IdentifiedNetwork | None = None
         self.step_fit_choice: str | None = None
+        self.taper_radius_ratio: float | None = None
         self.step_fit_converged: bool | None = None
         self.step_fit_evaluations: int | None = None
         self.structure_source: str | None = None
@@ -587,6 +588,7 @@ class StructureFunction(dbase.StructureParameters):
         )
         self._native_network = result.network
         self.step_fit_choice = result.network.choice if result.network is not None else mode
+        self.taper_radius_ratio = result.network.taper_radius_ratio if result.network is not None else None
         self.step_selection = result.selection
         if result.selection is not None:
             self.ridge_penalty = result.selection.penalty

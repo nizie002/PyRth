@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .adaptive_foster import fit_adaptive_foster
+from .poles_or_line import fit_poles_or_line
 from .bounded_refit import bounded_refit
 from .compact_foster import compact_fit
 from . import Array
@@ -20,12 +20,13 @@ from .ridge import StepSelection, ridge_fit, select_ridge_penalty
 
 # A network solver can return either a fitted ladder or free Foster poles.
 NETWORK_SOLVERS = {
-    "adaptive_foster": fit_adaptive_foster,
+    "poles_or_line": fit_poles_or_line,
     "smooth_cauer": fit_smooth_cauer,
     "generalized_cauer": fit_generalized_cauer,
 }
-MOVABLE_SPECTRA = frozenset({"bounded_refit", "compact_foster", *NETWORK_SOLVERS})
-DIRECT_METHODS = MOVABLE_SPECTRA | {"ridge"}
+# These solvers produce their own time constants. Ensemble plots need common bins.
+OFF_GRID_METHODS = frozenset({"bounded_refit", "compact_foster", *NETWORK_SOLVERS})
+DIRECT_METHODS = OFF_GRID_METHODS | {"ridge"}
 
 
 @dataclass(frozen=True, slots=True)

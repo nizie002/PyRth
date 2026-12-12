@@ -70,7 +70,7 @@ are available as ``crop_time_spec`` and ``crop_log_time``. The
 ``ridge``, ``bounded_refit`` and ``compact_foster`` modes use their fitted
 time constants and apply the same resistance cutoff.
 
-The :ref:`adaptive Foster <adaptive_foster>` and :ref:`direct Cauer
+The :ref:`model selection <poles_or_line>` and :ref:`direct Cauer
 <direct_cauer>` fits retain every positive branch of the fitted network.
 They skip grid refinement and the bin cutoff. A small resistance can
 carry a large initial slope when its time constant is short. For a fitted

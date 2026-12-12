@@ -65,7 +65,7 @@ class EvalDefaults:
     )
     deconv_mode: str = doc_field(
         default="ridge",
-        doc="str: Step identification. Choose ridge (default), bounded_refit, adaptive_foster, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.",
+        doc="str: Step identification. Choose ridge (default), bounded_refit, poles_or_line, smooth_cauer, experimental generalized_cauer, bayesian, compact_foster, fourier, lasso or adaptive_lasso.",
     )
     derivative_method: str = doc_field(
         default="auto",

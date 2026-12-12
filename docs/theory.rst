@@ -28,7 +28,7 @@ Fitting the step and estimating its time scales
    :maxdepth: 1
 
    Passive ridge, penalty selection, compact Foster fits, covariance-aware LOWESS and monotone splines <theory/algorithms/step_estimators>
-   theory/algorithms/adaptive_foster
+   theory/algorithms/poles_or_line
    theory/algorithms/direct_cauer
    Differentiation: local line fits, LOWESS bandwidth and the SURE score <theory/algorithms/differentiation>
    Bayesian deconvolution: one update by hand, the FFT implementation and iteration count <theory/algorithms/bayesian_deconvolution>

@@ -29,7 +29,7 @@ STYLES = {
     "covariance_lowess": ("Covariance LOWESS + Bayesian", "#7355a6", ":", "D"),
     "monotone_spline": ("Monotone spline + Bayesian", "#846100", "--", "v"),
     "fourier": ("LOWESS/SURE + Hann", "#325359", "-", "X"),
-    "adaptive_foster": ("Adaptive Foster", "#b21f51", "-", "p"),
+    "poles_or_line": ("Poles or line", "#b21f51", "-", "p"),
     "smooth_cauer": ("Smooth Cauer", "#007f99", "--", "P"),
     "generalized_cauer": ("Generalized Cauer", "#6632a8", "-.", "*"),
 }
@@ -49,8 +49,8 @@ def method_caption(rows):
         notes.append("Ridge fits nonnegative Foster resistances to the supplied step.")
     if "bounded_refit" in methods:
         notes.append("Bounded refit moves occupied bands and refits total R with poles up to the final time.")
-    if "adaptive_foster" in methods:
-        notes.append("Adaptive Foster compares movable poles with uniform and two-section lines.")
+    if "poles_or_line" in methods:
+        notes.append("Poles or line compares movable Foster poles with three diffusion lines.")
     if methods & {"smooth_cauer", "generalized_cauer"}:
         notes.append("Direct Cauer fits a smooth density. Generalized Cauer also tests jumps.")
     if methods & {"lowess_sure", "fourier"}:
@@ -89,11 +89,15 @@ def _selected(tier, rows):
         if (row.get("strength_mkw") == 3 and row.get("side") == 1 and row["background"] == 0
                 and row["noise_percent"] == .5 and row["draw"] == 0 and row["input_id"] not in examples):
             add(row["input_id"], "Changed member of the 3 mK/W pair at 0.50% noise")
+    for row in rows:
+        if (row["family"] in {"wide", "narrow", "abrupt"} and row["background"] == 0
+                and row["noise_percent"] == .5 and row["draw"] == 0 and row["input_id"] not in examples):
+            add(row["input_id"], "Same background and noise level as the uniform slab control")
     if not examples and rows:
         add(rows[0]["input_id"], "First available observation")
     methods = {row["method"] for row in rows}
     reference = "ridge" if "ridge" in methods else rows[0]["method"]
-    for candidate in ("bounded_refit", "adaptive_foster", "smooth_cauer", "generalized_cauer"):
+    for candidate in ("bounded_refit", "poles_or_line", "smooth_cauer", "generalized_cauer"):
         if candidate not in methods or candidate == reference:
             continue
         deltas = []
@@ -274,11 +278,16 @@ def _score_table(axis, methods, matched):
     for i, method in enumerate(methods, 1):
         row = matched[method]
         status = row["status"].replace("_", " ")
-        if status == "ok" and method in {"adaptive_foster", "generalized_cauer"}:
+        if status == "ok" and method in {"poles_or_line", "generalized_cauer"}:
             status = {
-                "movable": "movable poles", "uniform": "uniform line", "two_section": "two-section line",
+                "movable_foster_poles": "movable Foster poles",
+                "uniform_diffusion_line": "uniform line",
+                "two_section_diffusion_line": "two-section line",
+                "tapered_diffusion_line": "tapered line",
                 "smooth_cauer": "smooth ladder", "generalized_cauer": "ladder with jumps",
             }.get(row.get("step_fit_choice"), status)
+        if status == "tapered line":
+            status = f"taper, ratio {row['taper_radius_ratio']:.3g}"
         if status == "ok" and method == "ridge" and row.get("ridge_penalty") is not None:
             status = f"penalty {row['ridge_penalty']:g}"
         label, color, *_ = STYLES[method]

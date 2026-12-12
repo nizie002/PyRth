@@ -29,8 +29,8 @@ its equivalent Foster spectrum for prediction.
        to zero.
      - Branch resistances and time constants, which predict the level and slope
    * - Measured step, with a choice of model
-     - :ref:`Adaptive Foster <adaptive_foster>` compares movable poles with
-       one or two diffusion sections.
+     - :ref:`Poles or line <poles_or_line>` compares movable poles with
+       uniform, two-section and :ref:`tapered <tapered_line>` diffusion lines.
      - A Foster network or a discretized line and its equivalent spectrum
    * - Measured step, with a spatial model
      - :ref:`Direct Cauer fitting <direct_cauer>` adjusts the total resistance

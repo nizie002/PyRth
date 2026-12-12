@@ -257,5 +257,5 @@ def fit_movable_poles(time: Array, impedance: Array) -> IdentifiedNetwork:
         raise RuntimeError("No positive Foster modes remain after the residual check.")
     return IdentifiedNetwork(
         np.exp(current.poles[keep]) * time[-1], current.mass[keep] * scale,
-        choice="movable", converged=current.converged, evaluations=evaluations + profile.evaluations,
+        choice="movable_foster_poles", converged=current.converged, evaluations=evaluations + profile.evaluations,
     )
