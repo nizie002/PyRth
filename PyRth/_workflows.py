@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 import logging
 from typing import TYPE_CHECKING, cast
 
@@ -46,14 +47,20 @@ def run_deconvolution(module: StructureFunction) -> None:
         weighted = decision.weighted if weighted is None else weighted
     elif mode == "auto":
         mode = "bayesian"
+    elif mode == "bounded_refit" and penalty is None:
+        with module.perf_monitor.section("step_auto_select"):
+            decision = select_step_method(cast(Array, module.log_time), cast(Array, module.impedance))
+        module.step_selection = replace(decision, deconvolution=mode)
+        penalty = decision.penalty
     module.selected_deconv_mode = mode
+    direct = mode in ("ridge", "bounded_refit", "compact_foster")
     module.selected_derivative_method = (
-        "analytic_foster" if mode in ("ridge", "compact_foster")
+        "analytic_foster" if direct
         else ("legacy" if method == "auto" else method)
     )
     logger.info("Running deconvolution for '%s' using mode '%s'", module.label, mode)
 
-    if mode in ("ridge", "compact_foster"):
+    if direct:
         if penalty is None:
             penalty = .006 if weighted else .002
         with module.perf_monitor.section("z_fit_direct"):

@@ -187,6 +187,74 @@ short factor :math:`T` from each update. Stack the next rows under
 that factor and reduce again. After appending the ridge penalty rows,
 the nonnegative solve still chooses the original resistance coefficients.
 
+.. _bounded_free_total_refit:
+
+Refitting occupied Foster bands and the total resistance
+--------------------------------------------------------
+
+Choose ``deconv_mode="bounded_refit"`` to fit the supplied step in two
+passes. The first pass finds groups of positive Foster resistances by ridge.
+The second adjusts where each group rises, how broadly it rises, and how
+much it contributes. The resulting Foster network goes through the usual
+Foster-to-Cauer conversion. The reference Cauer curve used in a benchmark
+plays no part in this fit.
+
+**Start with the observed window.** Let :math:`T` be the final retained
+timestamp. Construct the ordinary ridge dictionary, retain its points
+strictly below :math:`T`, and include :math:`T` itself. For supplied
+impedance the model has its physical zero at the step origin. A cut at the
+start leaves the first retained timestamp and level in their original
+coordinates. The seed uses the :ref:`adaptive penalty <ridge_penalty_selection>`
+unless a penalty is supplied. Limiting the slowest candidate to :math:`T`
+restricts the possible allocation of resistance to a slowly rising tail.
+A physical mode slower than this bound can still contribute to the record.
+
+**Move the occupied bands.** Sort the surviving poles by log time constant
+:math:`x_j=\ln(\tau_j/1\,\mathrm{s})` and start a new band when the gap
+exceeds 0.18. Within band :math:`b`, let :math:`M_b` be its seed
+resistance, :math:`p_j=R_j/M_b` its internal shares and
+:math:`c_b=\sum_{j\in b}p_j x_j` its center. The new pole positions are
+
+.. math::
+
+   x'_j=c_b+d_b+w_b(x_j-c_b).
+
+A shift :math:`d_b=\ln(1.2)` makes all time constants in that band
+20 percent longer when :math:`w_b=1`. A width of 0.5 halves their
+log-distance from the center. For example, equally weighted 1 ms and
+1.10 ms branches have a center at 1.049 ms. With zero shift and width 0.5
+they move to approximately 1.024 and 1.074 ms. The two positive branches
+are still available for conversion. A single-pole band needs only a shift.
+The allowed shifts span -0.4 to +0.4 in natural log time and widths span
+0.02 to 1.6. Near the upper boundary the fit restricts the combination to
+keep the rightmost pole at or below :math:`T` on every evaluation.
+
+**Fit the total as well as the shares.** Adjust a relative log weight
+:math:`a_b` for each band, fixing the last to zero to identify the others.
+Set :math:`q_b=M_b e^{a_b}/\sum_k M_k e^{a_k}`.
+The fitted mass of branch :math:`j` is :math:`R'_j=S q_b p_j`, where
+:math:`S>0` is a freely fitted total. The relative log weights range from
+-1.5 to +1.5. Thus a change to the terminal level
+can adjust :math:`S` while a change near a knee can move or resize a band.
+The nonlinear least-squares objective for supplied impedance is
+
+.. math::
+
+   \sum_i\left[\sum_j R'_j(1-e^{-t_i/\tau'_j})-Z_i\right]^2.
+
+The optimizer starts at the ridge allocation and uses derivatives of this
+step equation. For example, a pole's contribution to the derivative with
+respect to its log position is
+:math:`-R'_j(t_i/\tau'_j)e^{-t_i/\tau'_j}`. Its sign expresses the
+delay of the rise when a time constant increases. The solver tests changes
+in cost, gradient and parameters with tolerances of :math:`10^{-10}` and
+permits up to 350 function evaluations. A fit at the limit returns its
+network, with ``step_fit_converged=False`` and the count in
+``step_fit_evaluations``. For converted temperature inputs the optimizer
+retains the level fitted by the ridge seed. The :ref:`six-case benchmark
+<six_case_benchmark>` measures how fitting the step this way affects the
+spectrum, structure and terminal resistance.
+
 .. _compact_foster_fit:
 
 .. _compact-foster-fitting:
@@ -609,8 +677,9 @@ When to select the tuned LOWESS/SURE derivative
 
 Use ``derivative_method="tuned_lowess_sure"`` for the repaired
 first-order LOWESS/SURE window selector. It uses half-span bounds of 0.35--3.0 natural-log units
-and analytic leverage. It targets at least 35 samples per window, capped
-at the trace length. The tuned front end requires at least four distinct,
+and analytic leverage. The default ``tuned_lowess_minimum_support=35`` targets at least 35
+samples per window, capped at the trace length. The six-case benchmark
+sets this parameter to 12 for its independently tuned comparison. The tuned front end requires at least four distinct,
 strictly increasing timestamps.
 Set ``expected_var`` to the noise standard deviation in impedance units.
 The low-noise setting reduces the SURE variance penalty, which can favor

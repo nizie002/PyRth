@@ -17,6 +17,7 @@ class FosterFit:
     offset: float = 0.0
     evaluations: int | None = None
     converged: bool | None = None
+    seed_grid_size: int | None = None
 
 
 def step_kernels(log_time: Array, log_tau: Array) -> tuple[Float64Array, Float64Array]:
@@ -55,6 +56,7 @@ def check_trace(x: Array, y: Array, minimum: int, *, allow_repeated: bool = Fals
 
 def ridge_fit(
     x: Array, y: Array, penalty: float, weighted: bool, *, fit_offset: bool = True,
+    bound_to_window: bool = False,
 ) -> FosterFit:
     """Fit a nonnegative spectrum with an optional constant measurement level."""
     check_trace(x, y, 3, allow_repeated=True)
@@ -63,6 +65,9 @@ def ridge_fit(
     low, high = x[0] - 1.0, x[-1] + 1.0
     count = int(np.clip(np.ceil((high - low) / .12) + 1, 20, 320))
     log_tau = np.linspace(low, high, count)
+    if bound_to_window:
+        log_tau = np.r_[log_tau[log_tau < x[-1]], x[-1]]
+        count = len(log_tau)
     y_mean = y.mean() if fit_offset else 0.0
     normalizer = np.sqrt(len(x))
     block = max(1, 250_000 // count)

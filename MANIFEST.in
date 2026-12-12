@@ -1,0 +1,1 @@
+include PyRth/_bayesian_fftw.c

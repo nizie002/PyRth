@@ -52,6 +52,7 @@ strict = true
 mypy_path = "typings"
 follow_imports = "silent"
 files = [
+    "PyRth/_bounded_refit.py",
     "PyRth/_derivative.py",
     "PyRth/_ensemble_workflows.py",
     "PyRth/_estimator_strategies.py",

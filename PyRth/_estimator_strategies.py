@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
 
+from ._bounded_refit import bounded_refit_spectrum_grid
 from ._step_fit import compact_bounds
 
 if TYPE_CHECKING:
@@ -120,16 +121,19 @@ def available_response(model: StructureFunction, project: ProjectResponse) -> Lo
 def _comparison_spectrum(model: StructureFunction) -> tuple[RealArray, RealArray]:
     spectrum_grid = cast("RealArray", model.log_time_pad)
     spectrum = cast("RealArray", model.time_spec)
-    if getattr(model, "selected_deconv_mode", None) == "compact_foster":
-        # Rebin fitted atoms onto a common axis for comparisons and percentiles.
-        # This leaves each replica's physical network and derivative intact.
-        x = cast("RealArray", model.log_time)
+    mode = getattr(model, "selected_deconv_mode", None)
+    if mode not in ("bounded_refit", "compact_foster"):
+        return spectrum_grid, spectrum
+    # Rebin fitted atoms onto a common axis for comparisons and percentiles.
+    # This leaves each replica's physical network and derivative intact.
+    x = cast("RealArray", model.log_time)
+    if mode == "bounded_refit":
+        grid = bounded_refit_spectrum_grid(x, model.log_time_size)
+    else:
         low, high = compact_bounds(x)
         grid = np.linspace(low + x[-1], high + x[-1], max(2, model.log_time_size))
-        bins = np.searchsorted(grid, spectrum_grid).clip(0, len(grid) - 1)
-        spectrum = np.bincount(bins, weights=spectrum, minlength=len(grid))
-        spectrum_grid = grid
-    return spectrum_grid, spectrum
+    bins = np.searchsorted(grid, spectrum_grid).clip(0, len(grid) - 1)
+    return grid, np.bincount(bins, weights=spectrum, minlength=len(grid))
 
 
 def _standard_replica(model: StructureFunction) -> ReplicaResult:

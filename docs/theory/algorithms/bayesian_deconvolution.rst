@@ -305,6 +305,31 @@ implementations on a uniform grid, set ``bay_solver="dense"`` or
 ``bay_solver="fft"`` and keep the data, grid and ``bay_steps`` identical.
 They target the same finite update to floating-point accuracy.
 
+**How the fast FFT implementation spends less time per update.** For a
+fixed grid, every iteration uses the same kernel and transform length.
+The optional compiled backend creates its FFTW plans and allocates its
+work buffers once per solve, then performs both products and the
+multiplicative update in C. It keeps the finite-window adjoint and the
+direct roundoff checks described below. An iteration still costs
+:math:`O(N\log N)`. The savings come from reusing plans and buffers and
+executing the loop without calls back into Python.
+
+With a Linux CPython build that includes the optional extension and a
+system double-precision ``libfftw3.so.3``, ``bay_solver="fft"`` uses
+this path. Otherwise PyRth uses its SciPy FFT implementation.
+Set ``PYRTH_FFTW=0`` before importing PyRth to select SciPy explicitly,
+or before building to omit the extension. The automatic grid-size rule
+above applies to either implementation.
+
+For example, the matched development study used the same 254 padded bins
+and derivative at 100,000 and 500,000 iterations. The later checkpoint
+reduced average noisy Cauer error from 2.933 to 2.814 K/W while the
+diffusion-line family's error rose from 1.111 to 1.281 K/W.
+The multiplicative update conserves the sum implied by the supplied
+derivative. More iterations can redistribute resistance between time
+constants, even if the recovered total has already settled. See the
+:ref:`six-case comparison <six_case_benchmark>` for the quantities graded.
+
 In exact arithmetic the forward and return sums contain only nonnegative terms.
 With floating point arithmetic a tiny positive answer from an FFT may
 lose significant digits or even become slightly negative. Dividing by

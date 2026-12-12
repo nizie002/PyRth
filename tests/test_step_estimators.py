@@ -1,4 +1,4 @@
-"""Public and numerical regressions for the four step estimators and auto."""
+"""Public and numerical regressions for the step estimators."""
 
 import pickle
 from types import SimpleNamespace
@@ -18,7 +18,9 @@ def trace(n=160):
     return t, (1 - np.exp(-t[:, None] / [.006, .25])) @ [.6, 2.]
 
 
-@pytest.mark.parametrize("method,weighted", [("ridge", False), ("ridge", True), ("compact_foster", False)])
+@pytest.mark.parametrize("method,weighted", [
+    ("ridge", False), ("ridge", True), ("bounded_refit", False), ("compact_foster", False),
+])
 def test_direct_methods_return_a_physical_spectrum(method, weighted):
     t, y = trace()
     fit = Evaluation().standard_module({
@@ -63,7 +65,8 @@ def test_temperature_ridge_measurement_level_stays_out_of_physical_ladder():
     assert fits[1].step_offset - fits[0].step_offset == pytest.approx(.75)
 
 
-def test_measured_temperature_bootstrap_preserves_ridge_level_policy():
+@pytest.mark.parametrize("method", ["ridge", "bounded_refit"])
+def test_measured_temperature_bootstrap_preserves_ridge_level_policy(method):
     time = np.geomspace(.008, 2., 120)
     clean = -np.expm1(-time[:, None] / [.02, .25]) @ [.6, 1.4]
     measured = clean + .75 + .001 * np.cos(np.log(time) * 32.)
@@ -72,7 +75,7 @@ def test_measured_temperature_bootstrap_preserves_ridge_level_policy():
     result = evaluation.bootstrap_module({
         "data": temperature, "input_mode": "temp", "extrapolate": False,
         "data_cut_lower": 1, "temp_0_avg_range": (0, 1),
-        "power_step": 1., "is_heating": True, "deconv_mode": "ridge", "ridge_penalty": .002,
+        "power_step": 1., "is_heating": True, "deconv_mode": method, "ridge_penalty": .002,
         "evaluation_type": "bootstrap_standard", "bootstrap_mode": "from_data",
         "repetitions": 2, "random_seed": 323,
     })
@@ -86,9 +89,33 @@ def test_measured_temperature_bootstrap_preserves_ridge_level_policy():
     assert sum(supplied.therm_resist_fost) == pytest.approx(2.75, abs=.02)
 
 
-def test_zero_trace_can_be_predicted_without_a_passive_branch():
+def test_bounded_refit_keeps_the_native_clock_and_bounds_an_unresolved_slow_pole():
+    time = np.geomspace(.008, .07, 160)
+    impedance = -1.5 * np.expm1(-time / .6)
+    # Keep both observations at each timestamp in the native-time objective.
+    time = np.repeat(time, 2)
+    impedance = np.repeat(impedance, 2) + np.tile([-.005, .005], 160)
+    fit = Evaluation().standard_module({
+        "data": np.column_stack((time, impedance)), "deconv_mode": "bounded_refit",
+    })
+
+    assert fit.selected_deconv_mode == "bounded_refit"
+    assert fit.step_selection.deconvolution == "bounded_refit"
+    assert fit.ridge_penalty == fit.step_selection.penalty
+    assert fit.step_fit_seed_grid_size >= len(fit.time_spec)
+    assert fit.step_offset == 0.
+    assert 0 < fit.step_fit_evaluations <= 350
+    np.testing.assert_array_equal(fit.time, time)
+    np.testing.assert_array_equal(fit.impedance, impedance)
+    np.testing.assert_allclose(fit.predict_step(time)[0], fit.imp_smooth_full, atol=1e-10)
+    assert .999 * time[-1] <= np.exp(fit.crop_log_time[-1]) <= time[-1]
+
+
+@pytest.mark.parametrize("method", ["auto", "bounded_refit"])
+def test_zero_trace_can_be_predicted_without_a_passive_branch(method):
     t, _ = trace()
     model = Evaluation().standard_module({"data": np.column_stack((t, np.zeros_like(t))),
+                                          "deconv_mode": method,
                                           "calc_struc": False})
     level, slope = model.predict_step(t[[0, -1]])
     assert len(model.therm_resist_fost) == 0
@@ -150,6 +177,19 @@ def test_explicit_front_end_uses_bayesian_inversion(method):
     assert np.isfinite(model.cau_res).all()
 
 
+def test_tuned_lowess_can_reproduce_benchmark_minimum_support():
+    time, levels = trace(81)
+    options = dict(data=np.column_stack((time, levels)), derivative_method="tuned_lowess_sure",
+                   expected_var=.001, log_time_size=70, bay_steps=10)
+    default = Evaluation().standard_module(options)
+    explicit = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=35))
+    comparison = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=12))
+    np.testing.assert_array_equal(default.imp_deriv_interp, explicit.imp_deriv_interp)
+    assert np.max(abs(comparison.imp_deriv_interp - default.imp_deriv_interp)) > .01
+    with pytest.raises(ValueError, match="tuned_lowess_minimum_support"):
+        Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=3))
+
+
 @pytest.mark.parametrize("fit_offset,weighted", [(True, False), (False, False), (False, True)])
 def test_long_trace_ridge_qr_matches_dense_objective(fit_offset, weighted):
     t, y = trace(16000)
@@ -167,10 +207,11 @@ def test_long_trace_ridge_qr_matches_dense_objective(fit_offset, weighted):
     np.testing.assert_allclose(fit.resistance, expected, atol=2e-8)
 
 
-def test_compact_bootstrap_has_independent_response_and_spectrum_grids():
+@pytest.mark.parametrize("method", ["compact_foster", "bounded_refit"])
+def test_moving_pole_bootstrap_has_independent_response_and_spectrum_grids(method):
     t, y = trace()
     result = Evaluation().bootstrap_module({
-        "data": np.column_stack((t, y)), "deconv_mode": "compact_foster", "compact_order": 2,
+        "data": np.column_stack((t, y)), "deconv_mode": method, "compact_order": 2,
         "bootstrap_mode": "from_data", "repetitions": 2, "random_seed": 78,
         "evaluation_type": "bootstrap_standard",
         "log_time_size": 60,

@@ -48,6 +48,10 @@ The main research question is how accurately a method recovers the full-resoluti
 
 ### Approved reusable synthetic benchmark tiers
 
+The current **matched-strength six-case benchmark** runs from the repository root with `python -m benchmarks.standard_step.six_case --tier quick --out output/six-case-quick`. Use the ordinary full step plus the split fast mode, relocated fast modes, weak middle mode, diffusion-line interface and terminal resistance contrasts. Per background, calibrate each pair to 1, 3 and 9 mK/W clean-step RMS before adding noise. All methods receive identical native samples. Keep noise at 0.05%, 0.10%, 0.20%, 0.50%, 1.00%, 1.60% and 3.20% of true total resistance, with one additional clean control. Use one background and one draw per nonzero level for quick (248 logical requests per method), and eight independent backgrounds and three draws for development (5,456 per method). Report distinct fits and include the generated example attachment. For final qualification, predeclare fresh backgrounds, seed, settings and scoring before inspecting results. See the [benchmark math and run instructions](docs/theory/algorithms/six_case_benchmark.rst).
+
+The earlier **equal-count family roster** below is preserved for reproducing historical comparisons.
+
 Use the same six families, 8,000 native log-time samples, scoring and plots in each tier. Pair all methods on the same full noisy steps. Include one clean control per structure and seven independent Gaussian noise levels. Their standard deviations are **0.05%, 0.10%, 0.20%, 0.50%, 1.00%, 1.60% and 3.20% of true total thermal resistance**. These approved levels supersede the earlier 0.025%-1.60% calibration grid.
 
 | Purpose | Wall time per method | Structures (per family) | Draws per structure per nonzero level | Fits per method |

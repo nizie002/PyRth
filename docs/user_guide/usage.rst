@@ -56,6 +56,11 @@ parameters.
   applies the tapered endpoint treatment.
 - ``derivative_method="monotone_spline"`` selects an integrated monotone
   spline with Bayesian inversion.
+- ``deconv_mode="bounded_refit"`` starts with adaptive ridge and refits
+  its occupied Foster bands and total resistance against the native measurements.
+  It limits the time constants to the last observed time. Inspect
+  ``step_fit_converged`` and ``step_fit_evaluations`` on the result.
+  See :ref:`bounded_free_total_refit`.
 - ``deconv_mode="compact_foster"`` fits an atomic model with at most
   ``compact_order`` branches. The default order is seven.
 - ``deconv_mode="bayesian", derivative_method="legacy"`` reproduces the

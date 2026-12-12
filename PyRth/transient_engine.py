@@ -1,10 +1,18 @@
 """Core numerical routines for transient analysis."""
 
 import logging
+import os
 
 import numpy as np
 from numba import njit
 from scipy.fft import irfft, next_fast_len, rfft
+
+_solve_fftw = None
+if os.environ.get("PYRTH_FFTW") != "0":
+    try:
+        from ._bayesian_fftw import solve as _solve_fftw
+    except ImportError:
+        pass
 
 logger = logging.getLogger("PyRthLogger")
 
@@ -351,27 +359,39 @@ def _bayesian_fft(domain, observed, steps, spacing):
     if not np.all(np.isfinite(kernel)):
         raise FloatingPointError("Bayesian response kernel must be finite.")
 
+    fft_size = next_fast_len(2 * size - 1, real=True)
+    nonzero = np.flatnonzero(kernel)
+    adjoint_support = (nonzero[0] - offset, nonzero[-1] - offset)
+    forward_rows = kernel[::-1].copy()
+
+    # Scale the roundoff check by the kernel's absolute sum and the largest
+    # input value. It selects direct recomputations and never floors a ratio.
+    roundoff_scale = 16 * np.finfo(float).eps * np.log2(fft_size) * kernel.sum()
+    iterations = range(steps)
+    estimate = observed.copy()
+    if (
+        _solve_fftw is not None
+        and 0 < iterations.stop <= np.iinfo(np.int64).max
+        and fft_size <= np.iinfo(np.intc).max
+        and _solve_fftw(
+            size, fft_size, iterations.stop, kernel, forward_rows, roundoff_scale,
+            *adjoint_support, np.require(observed, requirements=["A", "C"]), estimate,
+        )
+    ):
+        return estimate
+
     # The first column starts the embedding and the reversed first row ends
     # it. Cropping the first size outputs gives the finite Toeplitz product.
-    fft_size = next_fast_len(2 * size - 1, real=True)
     embedding = np.zeros(fft_size)
     embedding[:size] = kernel[offset:]
     embedding[fft_size - offset:] = kernel[:offset]
     kernel_fft = rfft(embedding)
     adjoint_fft = kernel_fft.conj()
 
-    nonzero = np.flatnonzero(kernel)
-    adjoint_support = (nonzero[0] - offset, nonzero[-1] - offset)
     forward_support = (-adjoint_support[1], -adjoint_support[0])
-    forward_rows = kernel[::-1].copy()
-
-    # Scale the roundoff check by the kernel's absolute sum and the largest
-    # input value. It selects direct recomputations and never floors a ratio.
-    roundoff_scale = 16 * np.finfo(float).eps * np.log2(fft_size) * kernel.sum()
-    estimate = observed.copy()
     observed_positive = observed > 0.0
     ratio = np.empty_like(observed)
-    for _ in range(steps):
+    for _ in iterations:
         prediction = irfft(kernel_fft * rfft(estimate, fft_size), fft_size)[:size]
         _repair_bayesian_projection(
             prediction, observed_positive, estimate, forward_rows,

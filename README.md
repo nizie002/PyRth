@@ -50,6 +50,18 @@ Run the offline smoke check from this checkout with `python -m benchmarks.measur
 
 [Trace inventory and attribution](benchmarks/measured_transients/INVENTORY.md) · [Benchmark commands and gallery](benchmarks/measured_transients/README.md) · [Measured results](docs/theory/algorithms/standard_step_benchmark.rst)
 
+The six-case synthetic benchmark measures recovery of known Cauer structures,
+Foster spectra, and total resistance. Run the quick tier from this checkout:
+
+```bash
+python -m benchmarks.standard_step.six_case --tier quick --out output/six-case-quick
+```
+
+It compares adaptive ridge, the opt-in bounded free-total refit
+(`deconv_mode="bounded_refit"`), and tuned LOWESS/SURE with Bayesian inversion.
+The output includes per-fit scores, paired physical changes, family-by-noise
+plots and example curves. [Case definitions, scores and tiers](docs/theory/algorithms/six_case_benchmark.rst)
+
 ## Benchmark data wanted
 
 We welcome measured semiconductor thermal step responses, especially from

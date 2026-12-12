@@ -65,11 +65,16 @@ class EvalDefaults:
     )
     deconv_mode: str = doc_field(
         default="auto",
-        doc="str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, or compact_foster.",
+        doc="str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, bounded_refit, or compact_foster.",
     )
     derivative_method: str = doc_field(
         default="auto",
         doc="str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.",
+        kw_only=True,
+    )
+    tuned_lowess_minimum_support: int = doc_field(
+        default=35,
+        doc="int: Minimum samples per repaired LOWESS/SURE window, at least 4 and capped at trace length.",
         kw_only=True,
     )
     smooth_derivative_endpoints: bool = doc_field(
@@ -79,7 +84,7 @@ class EvalDefaults:
     )
     ridge_penalty: float | None = doc_field(
         default=None,
-        doc="float: Positive passive ridge amplitude. None uses the automatic rule in auto mode and the fixed preset in ridge mode.",
+        doc="float: Positive passive ridge amplitude. None uses the automatic rule in auto and bounded_refit modes and the fixed preset in ridge mode.",
         kw_only=True,
     )
     ridge_observability_weighted: bool | None = doc_field(

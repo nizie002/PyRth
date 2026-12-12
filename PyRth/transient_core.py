@@ -18,6 +18,7 @@ from sklearn.linear_model import Lasso, LassoCV
 from sklearn.metrics import r2_score
 
 from . import transient_defaults as dbase
+from ._bounded_refit import bounded_refit
 from ._derivative import DerivativeResult, differentiate
 from ._step_auto import StepSelection
 from ._step_fit import check_trace, compact_fit, foster_response, ridge_fit
@@ -519,12 +520,15 @@ class StructureFunction(dbase.StructureParameters):
             repaired = method == "tuned_lowess_sure"
             if repaired:
                 check_trace(self.log_time, self.impedance, 4)
+                support = self.tuned_lowess_minimum_support
+                if isinstance(support, bool) or not isinstance(support, (int, np.integer)) or support < 4:
+                    raise ValueError("tuned_lowess_minimum_support must be an integer of at least four.")
             result = differentiate(
                 self.impedance, self.log_time, self.log_time_size,
                 0.1 if repaired else self.window_increment,
                 0.35 if repaired else self.minimum_window_length,
                 3.0 if repaired else self.maximum_window_length,
-                35 if repaired else self.minimum_window_size,
+                self.tuned_lowess_minimum_support if repaired else self.minimum_window_size,
                 3 if repaired else self.min_index,
                 self.expected_var,
                 self.pad_factor_pre, self.pad_factor_after, repaired=repaired,
@@ -575,15 +579,19 @@ class StructureFunction(dbase.StructureParameters):
     def z_fit_direct(self, mode: str, penalty: float, weighted: bool) -> None:
         """Fit native measurements and publish an atomic Foster spectrum."""
         x, y = cast("Array", self.log_time), cast("Array", self.impedance)
-        if mode == "ridge":
+        if mode in ("ridge", "bounded_refit"):
             profile_level = self.input_mode != "impedance" or self._profile_bootstrap_ridge_level
-            fit = ridge_fit(x, y, penalty, weighted, fit_offset=profile_level)
+            if mode == "bounded_refit":
+                fit = bounded_refit(cast("Array", self.time), x, y, penalty, weighted, fit_offset=profile_level)
+            else:
+                fit = ridge_fit(x, y, penalty, weighted, fit_offset=profile_level)
         else:
             fit = compact_fit(x, y, self.compact_order)
         self.step_offset = fit.offset
         self.step_fit_evaluations = fit.evaluations
         self.step_fit_converged = fit.converged
-        if mode == "ridge":
+        self.step_fit_seed_grid_size = fit.seed_grid_size
+        if mode in ("ridge", "bounded_refit"):
             self.ridge_penalty = penalty
             self.ridge_observability_weighted = weighted
         self.log_time_pad = fit.log_tau

@@ -1,0 +1,108 @@
+"""Protect the matched input design and the meaning of its reported scores."""
+
+import numpy as np
+import pytest
+from threadpoolctl import threadpool_limits
+
+from benchmarks.standard_step.six_case import METHODS, fit_one, fit_physical_case, get_tier
+from benchmarks.standard_step.six_case_design import (
+    FAMILIES, GENERATION_SEEDS, STRENGTHS_MKW, build_background, observation, observation_labels,
+)
+from benchmarks.standard_step.six_case_scores import (
+    cauer_curve, fixed_structure_error, published_structure_error, score_pair,
+)
+from PyRth.utils.optimizer_utils import norm_structure
+
+
+@pytest.fixture(scope="module")
+def background():
+    with threadpool_limits(1):
+        return build_background(GENERATION_SEEDS["quick"], 0)
+
+
+def test_matched_cases_preserve_native_clock_and_noise(background):
+    cases, effects = background
+    assert {case.family for case in cases} == set(FAMILIES)
+    assert len(cases) == 1 + 2 * len(effects) == 31
+    for first, second in zip(cases[1::2], cases[2::2], strict=True):
+        np.testing.assert_array_equal(first.time, second.time)
+        assert len(first.time) == 8000
+        rms_mkw = 1000 * np.sqrt(np.mean((second.step - first.step)**2))
+        assert rms_mkw == pytest.approx(first.strength_mkw, abs=5e-9)
+    assert {row["strength_mkw"] for row in effects} == set(STRENGTHS_MKW)
+    assert len(observation_labels(1)) == 8
+    split = [case for case in cases if case.family == "split" and case.side == 0]
+    standardized = []
+    for case in split:
+        observed = observation(case, GENERATION_SEEDS["quick"], .5, 0)
+        np.testing.assert_array_equal(case.time, observed[:, 0])
+        standardized.append((observed[:, 1] - case.step) / (.005 * case.total))
+    for draw in standardized[1:]:
+        np.testing.assert_allclose(draw, standardized[0], atol=2e-13)
+    # The size check has generous sampling tolerance and rejects a percent/fraction mixup.
+    assert standardized[0].std() == pytest.approx(1., abs=.05)
+    independent = observation(split[0], GENERATION_SEEDS["quick"], .5, 1)
+    assert not np.array_equal(independent[:, 1], observation(split[0], GENERATION_SEEDS["quick"], .5, 0)[:, 1])
+
+
+def test_pair_scores_see_reversed_and_missing_contrasts(background):
+    cases, _ = background
+    for first, second in zip(cases[1::2], cases[2::2], strict=True):
+        truth = (first, second)
+        exact = score_pair(first.family, truth, truth)
+        assert exact["gain"] == pytest.approx(1.)
+        assert exact["relative_change_shape_error"] == pytest.approx(0.)
+        swapped = score_pair(first.family, truth, truth[::-1])
+        assert swapped["gain"] == pytest.approx(-1.)
+        assert swapped["relative_change_shape_error"] == pytest.approx(2.)
+        missing = score_pair(first.family, truth, (None, second))
+        assert missing["gain"] is None
+        assert missing["pair_coverage"] == 0.
+        assert missing["side_1_correct"] == 1
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_common_scoring_uses_public_standard_step(background, method):
+    cases, _ = background
+    ordinary = cases[0]
+    with threadpool_limits(1):
+        _, [(row, fit)] = fit_physical_case((ordinary, GENERATION_SEEDS["quick"], 0, method))
+    assert row["status"] in {"ok", "iteration_limit"}, row["error"]
+    assert row["step_offset"] == 0.
+    assert row["fixed_coverage"] == 1.
+    assert row["converter_error"] < 1e-10
+    assert row["m_s"] == pytest.approx(
+        norm_structure(*cauer_curve(ordinary), *cauer_curve(fit)), abs=6e-5, rel=3e-4,
+    )
+    if method == "bounded_refit":
+        assert fit.tau.max() <= ordinary.time[-1] * (1 + 1e-12)
+
+
+def test_refit_can_finish_a_previously_limited_fast_pair(background):
+    cases, _ = background
+    case = next(c for c in cases if c.case_id == "00-03-split-0")
+    data = observation(case, GENERATION_SEEDS["quick"], .2, 0)
+    # This observation used all 35 evaluations in the development reference.
+    # A faster solver can pass by converging to the same physical result sooner.
+    with threadpool_limits(1):
+        fit = fit_one(data, "bounded_refit")
+    assert fit.step_fit_converged
+    assert 0 < fit.step_fit_evaluations <= 350
+    assert np.sum(fit.therm_resist_fost) == pytest.approx(case.total, rel=.001)
+
+
+def test_fixed_loss_charges_uncovered_resistance():
+    truth_r, truth_c = np.array([0., 1.]), np.array([0., 2.])
+    fit_r, fit_c = .475 * truth_r, .475 * truth_c
+    loss, coverage, common = fixed_structure_error(truth_r, truth_c, fit_r, fit_c)
+    assert published_structure_error(truth_r, truth_c, fit_r, fit_c) == pytest.approx(0.)
+    assert loss == pytest.approx(.5 * np.log(100.))
+    assert coverage == pytest.approx(.5)
+    assert common == pytest.approx(0.)
+    # Scaling the capacitance by e gives exactly one log-C unit over the domain.
+    assert published_structure_error(truth_r, truth_c, truth_r, np.e * truth_c) == pytest.approx(truth_r[-1])
+
+
+def test_qualification_requires_fresh_seed():
+    with pytest.raises(ValueError, match="fresh"):
+        get_tier("qualification", GENERATION_SEEDS["development"], 20)

@@ -99,7 +99,7 @@ def fit_bootstrap_residual(
     residual = measured - smoothed
     mode = getattr(module, "selected_deconv_mode", None)
     front = getattr(module, "selected_derivative_method", None)
-    empirical = mode in ("ridge", "compact_foster") or front in ("covariance_lowess", "monotone_spline")
+    empirical = mode in ("ridge", "bounded_refit", "compact_foster") or front in ("covariance_lowess", "monotone_spline")
     histogram_range = None
     if empirical:
         low, high = float(residual.min()), float(residual.max())

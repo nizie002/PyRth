@@ -250,6 +250,7 @@ def _bootstrap_reference(
         )
     else:
         reference = evaluate()
+        source = getattr(reference, "_identification_workspace", reference)
         projection = project_measured(reference)
         if (
             not all(isinstance(vector, np.ndarray) and vector.ndim == 1 for vector in projection)
@@ -260,7 +261,14 @@ def _bootstrap_reference(
             raise ValueError("Measured bootstrap requires aligned measured and smoothed curves on the same log-time grid.")
         width = Execution.run(BOOTSTRAP_RESIDUAL, reference, projection.measured, projection.smoothed)
         # Replica evaluations may overwrite the projector's buffers.
-        measured = _MeasuredSampling(np.exp(projection.log_time), projection.smoothed.copy())
+        if (
+            getattr(source, "selected_deconv_mode", None) == "bounded_refit"
+            and source.log_time is projection.log_time
+        ):
+            time = cast("RealArray", source.time).copy()
+        else:
+            time = np.exp(projection.log_time)
+        measured = _MeasuredSampling(time, projection.smoothed.copy())
         logger.debug(
             "Bootstrapping from measured data for '%s' with fitted noise standard deviation %.4e",
             reference.label, abs(width),
@@ -289,7 +297,7 @@ def _bootstrap_reference(
     source = getattr(reference, "_identification_workspace", reference)
     profile_ridge_level = (
         measured is not None
-        and getattr(source, "selected_deconv_mode", None) == "ridge"
+        and getattr(source, "selected_deconv_mode", None) in ("ridge", "bounded_refit")
         and source.input_mode != "impedance"
     )
     return _Bootstrap(

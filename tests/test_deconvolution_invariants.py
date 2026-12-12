@@ -1,5 +1,7 @@
 """Numerical regression tests for time-constant spectrum recovery."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pytest
 
@@ -33,6 +35,7 @@ def test_bayesian_fft_matches_dense_on_large_measurement_grid():
     impedance = -np.expm1(-time[:, None] / tau) @ np.array([1.5, 0.8, 2.0])
     parameters = {
         "data": np.column_stack((time, impedance)),
+        "deconv_mode": "bayesian",
         "log_time_size": 4096,
         "bay_steps": 40,
         "calc_struc": False,
@@ -98,10 +101,50 @@ def test_bayesian_fft_recomputes_uncertain_products(monkeypatch):
         projected[grid.size - 1] = -np.finfo(float).eps
         return projected
 
+    monkeypatch.setattr(transient_engine, "_solve_fftw", None)
     monkeypatch.setattr(transient_engine, "irfft", perturb_projection)
     result = transient_engine.solve_bayesian(grid, observed, 1, "fft")
 
     np.testing.assert_allclose(result, dense, rtol=1e-12, atol=1e-12)
+
+
+def test_native_bayesian_fft_matches_scipy_under_concurrent_solves(monkeypatch):
+    if transient_engine._solve_fftw is None:
+        pytest.skip("Optional FFTW backend is unavailable")
+
+    grid = np.linspace(-30.0, 5.0, 254)
+    observations = []
+    for center in (-20.0, -13.0, -8.0, 0.0):
+        samples = np.zeros(2 * grid.size)
+        observed = samples[::2]
+        observed[:] = np.exp(-((grid - center) ** 2))
+        observed[1::2] = 0.0
+        observations.append(observed)
+
+    with monkeypatch.context() as fallback:
+        fallback.setattr(transient_engine, "_solve_fftw", None)
+        expected = [
+            transient_engine.solve_bayesian(grid, observed, 2048, "fft")
+            for observed in observations
+        ]
+
+    def forbid_scipy(*args, **kwargs):
+        pytest.fail("The native FFTW backend unexpectedly fell back to SciPy")
+
+    monkeypatch.setattr(transient_engine, "rfft", forbid_scipy)
+
+    def solve(observed):
+        return transient_engine.solve_bayesian(grid, observed, 2048, "fft")
+
+    serial = [solve(observed) for observed in observations]
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(solve, observations))
+
+    for result, repeated, reference, observed in zip(results, serial, expected, observations):
+        np.testing.assert_array_equal(result, repeated)
+        np.testing.assert_allclose(result, reference, rtol=1e-8, atol=1e-12)
+        np.testing.assert_array_equal(result[observed == 0.0], 0.0)
+        np.testing.assert_allclose(result.sum(), observed.sum(), rtol=1e-12)
 
 
 @pytest.mark.parametrize("solver", ["dense", "fft"])

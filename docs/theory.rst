@@ -56,4 +56,5 @@ Using and checking the network
    Distributed RC lines: simulation, Powell, COBYLA, trust-region fitting, bootstrap and comparison <theory/optimization_techniques>
    Measured step benchmark: prediction in withheld time bands <theory/algorithms/standard_step_benchmark>
    Known-network benchmark: generating a clean step and scoring fitted spectra and structures <theory/algorithms/synthetic_step_benchmark>
+   Six physical cases for comparing standard-step fits <theory/algorithms/six_case_benchmark>
    Converter benchmark: impedance accuracy, runtime, precision and differential structure functions <theory/algorithms/foster_to_cauer_benchmark>

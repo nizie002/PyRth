@@ -17,16 +17,19 @@ Standard Evaluation Parameters
     float: Width of the Fermi transition or Gaussian window. These filters require a finite positive value. Other filters ignore this parameter.
 
 ``deconv_mode`` (default: "auto")
-    str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, or compact_foster.
+    str: Step identification: auto (adaptive ridge), bayesian, fourier, lasso, adaptive, ridge, bounded_refit, or compact_foster.
 
 ``derivative_method`` (default: "auto")
     str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.
+
+``tuned_lowess_minimum_support`` (default: 35)
+    int: Minimum samples per repaired LOWESS/SURE window, at least 4 and capped at trace length.
 
 ``smooth_derivative_endpoints`` (default: False)
     bool: Apply tapered endpoint smoothing with covariance_lowess.
 
 ``ridge_penalty`` (default: None)
-    float: Positive passive ridge amplitude. None uses the automatic rule in auto mode and the fixed preset in ridge mode.
+    float: Positive passive ridge amplitude. None uses the automatic rule in auto and bounded_refit modes and the fixed preset in ridge mode.
 
 ``ridge_observability_weighted`` (default: None)
     bool: Increase ridge penalty for weakly observed columns. None follows the selected preset.

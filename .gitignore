@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 
 # Distribution / packaging
+PyRth/_bayesian_fftw*.so
 build/
 dist/
 *.egg-info/

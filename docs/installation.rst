@@ -41,6 +41,16 @@ Requirements
 
 PyRth requires Python 3.12 or higher and depends on several scientific computing libraries.
 
+Optional FFTW acceleration
+--------------------------
+
+On Linux CPython, source builds attempt to compile the native FFT backend
+when a C compiler and Python development headers are available. At runtime
+the extension loads the system double-precision FFTW library
+(``libfftw3.so.3``). PyRth uses its SciPy implementation when the extension
+or system library is unavailable. Set ``PYRTH_FFTW=0`` before starting
+Python to force the portable backend for a comparison.
+
 Core Dependencies
 -----------------
 
