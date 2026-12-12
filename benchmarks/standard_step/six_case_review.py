@@ -17,7 +17,7 @@ FAMILY_TITLES = {
 STYLES = {
     "ridge": ("Adaptive ridge", "#2467a0", "--", "o"),
     "bounded_refit": ("Bounded free-total refit", "#bd5610", "-", "^"),
-    "tuned_lowess_sure": ("LOWESS/SURE + Bayesian", "#16755a", "-.", "s"),
+    "lowess_sure": ("LOWESS/SURE + Bayesian", "#16755a", "-.", "s"),
 }
 METRICS = (
     ("m_s", "Cumulative Cauer error", r"$m_S$ (K/W)"),

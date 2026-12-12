@@ -20,10 +20,10 @@ Standard Evaluation Parameters
     str: Step identification method. Use ridge or bounded_refit for full-resolution structures, bayesian for classical inversion, or compact_foster for a small network. Specialist methods include fourier, lasso and adaptive_lasso.
 
 ``derivative_method`` (default: "auto")
-    str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.
+    str: Derivative front end: auto uses LOWESS/SURE for slope-based inversion. Explicit choices are lowess_sure, covariance_lowess and monotone_spline.
 
-``tuned_lowess_minimum_support`` (default: 35)
-    int: Minimum samples per repaired LOWESS/SURE window, at least 4 and capped at trace length.
+``lowess_minimum_support`` (default: 12)
+    int: Minimum samples per LOWESS/SURE window, at least 4 and capped at trace length.
 
 ``smooth_derivative_endpoints`` (default: False)
     bool: Apply tapered endpoint smoothing with covariance_lowess.
@@ -139,23 +139,8 @@ Standard Evaluation Parameters
 ``perf_eval`` (default: False)
     bool: Enable optional performance monitoring for major pipeline stages.
 
-``minimum_window_length`` (default: 0.35)
-    float: Minimum half-width in natural-log time units for the adaptive derivative calculation.
-
-``maximum_window_length`` (default: 3.0)
-    float: Maximum half-width in natural-log time units for the adaptive derivative calculation.
-
-``minimum_window_size`` (default: 70)
-    int: Minimum number of data points within the derivative calculation window.
-
-``window_increment`` (default: 0.1)
-    float: Increment (+/-) applied to the window length during the adaptive derivative calculation update step.
-
 ``expected_var`` (default: 0.09)
     float: Expected noise standard deviation in impedance units, used by the derivative estimator and synthetic bootstrap data.
-
-``min_index`` (default: 3)
-    int: Minimum index from which to start the derivative calculation.
 
 ``opt_use_extrapolate`` (default: True)
     bool: Whether to use the extrapolated impedance curve during optimization.

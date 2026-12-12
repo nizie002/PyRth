@@ -49,11 +49,11 @@ Both still require an informed choice of window length.
 
 Choosing a local line width with LOWESS and SURE
 ------------------------------------------------
-This section describes the legacy front end and its tuned preset. See
-:ref:`step_estimators` for direct fits and the other front ends. Both filters use **locally weighted scatterplot smoothing (LOWESS)**:
-fit a small neighborhood and move that neighborhood along the step. The
-window size is chosen using a score based on **Stein's unbiased risk
-estimate (SURE)**. The local fit gives both the level and the slope.
+**Locally weighted scatterplot smoothing (LOWESS)** fits a line in a
+small neighborhood and moves that neighborhood along the step. PyRth
+chooses the window width with a score based on **Stein's unbiased risk
+estimate (SURE)**. The line supplies a fitted level and a derivative.
+See :ref:`step_estimators` for the other ways to obtain the slope.
 
 **From a noisy reading to a local slope**
 
@@ -63,8 +63,8 @@ estimate (SURE)**. The local fit gives both the level and the slope.
 
       x_i \;=\; s_i \;+\; w_i,
 
-   where :math:`s_i` is the unknown true signal at :math:`z_i` and
-   :math:`w_i` is white noise with variance :math:`\sigma^2`.
+   where :math:`s_i=a(z_i)` is the unknown true impedance at log time
+   :math:`z_i` and :math:`w_i` is white noise with variance :math:`\sigma^2`.
 
 2. **Local regression**  
    Choose a candidate window with nominal half-width :math:`L` around
@@ -72,10 +72,10 @@ estimate (SURE)**. The local fit gives both the level and the slope.
    first reading at or after :math:`z_*-L` and includes the first
    reading at or after :math:`z_*+L` when available. It can extend to
    meet the minimum sample count or shift at either end of the record.
-   The center reading is the first at or after the query, subject to a
-   minimum index (3, the fourth reading, in the tuned preset). The tuned
-   preset keeps that reading inside the adjusted frame. The line is still
-   evaluated at :math:`z_*`. Let :math:`\Delta z` be the distance from
+   The center is the first reading at or after the query, with the
+   fourth reading as the earliest possible center. The adjusted frame
+   includes that reading. The line is evaluated at :math:`z_*`.
+   Let :math:`\Delta z` be the distance from
    a sample to the center reading and :math:`B` the largest such distance
    in the actual frame. The **tricube weight** is
 
@@ -99,8 +99,8 @@ estimate (SURE)**. The local fit gives both the level and the slope.
    its gap of 0.4. The regression still predicts the level at 0.65.
 
 3. **Derivative**
-   The slope of the fitted line at :math:`z_i` furnishes
-   :math:`h(z_i)=\mathrm{d}a/\mathrm{d}z`.
+   The slope of the fitted line estimates
+   :math:`h(z_*)=\mathrm{d}a/\mathrm{d}z\big|_{z_*}`.
 
 **How the local line is fitted.** Let :math:`z_*` be the log time where
 we want a slope. For each reading :math:`y_k` in the window, write its
@@ -138,9 +138,8 @@ contributes nothing to the slope numerator:
    a=\frac{0.670(1.00)+1.13+0.670(1.20)}{0.670+1+0.670}
       \approx1.11282,\qquad b=0.10.
 
-The slope of this line is the derivative estimate. In the legacy and
-tuned LOWESS paths PyRth clips a negative selected slope to zero before
-passing it to the inverse stage.
+PyRth clips a negative selected slope to zero before passing it to
+the inverse stage.
 
 **Choosing the window length**
 
@@ -220,14 +219,16 @@ uses unrounded tricube weights and compares the scores
 On exactly the same readings the narrower line wins with the smaller
 assumed noise. With more noise, the apparent gain from following that
 middle reading is worth less, and the wider line wins. These small frames
-illustrate the score by hand. The tuned preset applies minimum-support
-and window bounds when choosing its candidates.
+illustrate the score by hand. In a fit, ``expected_var`` supplies :math:`\sigma`
+in impedance units. PyRth squares it to get the variance in the score.
+The selector also applies its window bounds and minimum sample count.
 
 **What PyRth scores on a resampled grid.** A requested output time can
 fall *between* measurements. The code evaluates each candidate line at
-that output time and compares its level with a selected nearby reading.
-For a line fitted to weights :math:`w_k`, write :math:`\bar z` for the
-weighted center and :math:`M=\sum_k w_k(z_k-\bar z)^2`. The fitted value
+that output time and compares its level with the center reading used
+for the tricube weights. For a line fitted to weights :math:`w_k`, write
+:math:`\bar z` for the weighted center and
+:math:`M=\sum_k w_k(z_k-\bar z)^2`. The fitted value
 at output :math:`z_*` is :math:`\bar y+b(z_*-\bar z)`. A change to one
 reading :math:`y_i` changes the mean by its weight fraction and changes
 the slope through the numerator of the line fit. Differentiating gives
@@ -240,19 +241,23 @@ the slope through the numerator of the line fit. Differentiating gives
 
 At the weighted center only the first term survives, as in the
 seven-reading example. At an off-center query the second term matters.
-PyRth uses the magnitude of this sensitivity in the score.
-The tuned preset computes the sensitivity analytically. The legacy filter
-estimates it by perturbing the reading and refitting. This gives a
-SURE-inspired bandwidth score. The unbiased-risk derivation above applies
-to a fixed candidate at the observed location with signed leverage.
-See :ref:`step_estimators` for the presets and noise settings.
+PyRth uses the magnitude of this analytic sensitivity in the
+bandwidth score. The unbiased-risk derivation above applies to a fixed
+candidate predicting the observed location with signed leverage. See
+:ref:`explicit-lowess-sure` for the estimator settings.
 
-**How the selector moves along the trace.** At the first grid point
-PyRth scores candidate half-widths from the lower bound in steps of
-``window_increment``. At each subsequent point it scores the previous
-winner and its neighbors one increment away, within the configured
-bounds. The new winner supplies both the level and the local line slope.
-This greedy update limits width changes to one increment per grid point.
-The query grid is uniform in log time, from the first measurement up to
-but excluding the last. PyRth zero-pads the slope for deconvolution.
-The native measurements supply each local regression.
+**How the selector moves along the trace.** PyRth uses nominal
+half-width bounds of 0.35 and 3.0 natural-log units. At the first grid
+point it starts at 0.35 and scores widths in steps of 0.1 up to the
+bound. At each subsequent point it scores the previous winner and its
+neighbors one step away, within the bounds. The new winner supplies the
+level and slope. The frame can extend past its nominal half-width to
+reach ``lowess_minimum_support``, which defaults to 12 samples and is capped
+at the trace length.
+
+The native measurements supply each regression. The query grid has
+``log_time_size`` equally spaced points in log time, beginning at the
+first measurement and stopping one grid interval short of the last.
+PyRth zero-pads the slope for deconvolution and linearly interpolates
+the fitted levels back to the measurement grid, using the last fitted
+level at the last measurement.

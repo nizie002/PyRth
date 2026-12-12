@@ -27,15 +27,10 @@ class _DerivativeKernel(Protocol):
         impedance: Array,
         log_time: Array,
         log_time_size: int,
-        window_increment: float,
-        minimum_window_length: float,
-        maximum_window_length: float,
-        minimum_window_size: int,
-        min_index: int,
+        minimum_support: int,
         expected_var: float,
         pad_factor_pre: float,
         pad_factor_after: float,
-        repaired: bool = ...,
         /,
     ) -> KernelResult: ...
 
@@ -44,30 +39,19 @@ def differentiate(
     impedance: Array,
     log_time: Array,
     log_time_size: int,
-    window_increment: float,
-    minimum_window_length: float,
-    maximum_window_length: float,
-    minimum_window_size: int,
-    min_index: int,
+    minimum_support: int,
     expected_var: float,
     pad_factor_pre: float,
     pad_factor_after: float,
-    *,
-    repaired: bool = False,
 ) -> DerivativeResult:
     # Numba exposes the Python dispatcher without its compiled return signature.
     kernel = cast(_DerivativeKernel, transient_engine.derivative)
-    args = (
+    return DerivativeResult(*kernel(
         impedance,
         log_time,
         log_time_size,
-        window_increment,
-        minimum_window_length,
-        maximum_window_length,
-        minimum_window_size,
-        min_index,
+        minimum_support,
         expected_var,
         pad_factor_pre,
         pad_factor_after,
-    )
-    return DerivativeResult(*(kernel(*args, True) if repaired else kernel(*args)))
+    ))

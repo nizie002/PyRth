@@ -49,11 +49,14 @@ uses those same numbers to explain what the standard fit minimizes.
   by the last observed time. See :ref:`bounded_free_total_refit` for the fit
   and its convergence diagnostics.
 - **Classical network identification by deconvolution (NID).** Set
-  ``deconv_mode="bayesian"`` and ``derivative_method="tuned_lowess_sure"``
-  to use repaired LOWESS/SURE. Supply the noise standard deviation in
-  impedance units as ``expected_var``. The Bayesian backend is selected
-  automatically by default. To use the original LOWESS filter, set
-  ``derivative_method="legacy"``.
+  ``deconv_mode="bayesian"`` to use LOWESS/SURE with Bayesian inversion.
+  You can select the derivative explicitly with
+  ``derivative_method="lowess_sure"``. It requires at least four finite
+  samples at strictly increasing times. ``lowess_minimum_support=12``
+  sets the default minimum window size in samples, capped at the trace
+  length. Supply the noise standard deviation in impedance units as
+  ``expected_var`` (default 0.09). PyRth selects the Bayesian backend
+  automatically by default.
 - **Small Foster network.** Set ``deconv_mode="compact_foster"``. Use
   ``compact_order`` to set the maximum number of branches. It defaults to
   seven.
@@ -64,7 +67,8 @@ splines (``"monotone_spline"``). Set either value as ``derivative_method``
 with ``deconv_mode="bayesian"``. The specialist spectrum modes are
 ``"fourier"``, ``"lasso"`` for a sparse fit to the measured step, and
 ``"adaptive_lasso"`` for a sparse fit weighted by a preliminary Bayesian
-spectrum. See :doc:`/theory/algorithms/lasso_deconvolution`.
+spectrum. With ``derivative_method="auto"``, Fourier and Bayesian-weighted
+LASSO also use LOWESS/SURE. See :doc:`/theory/algorithms/lasso_deconvolution`.
 
 ``Evaluation`` retains settings across calls. When switching an existing
 instance from an explicit derivative method back to ridge, set both
@@ -90,9 +94,10 @@ on each replica.
 Measured replicas retain the reference ridge level policy. A converted trace
 that fitted a constant continues to fit that constant in each replica.
 Replicas from theoretical impedance use zero impedance at the step origin.
-Measured bootstrap with ridge, compact Foster, covariance-aware LOWESS
-or monotone spline uses the standard deviation of the fitted residuals
-to draw independent Gaussian noise.
+Measured bootstrap with ridge, bounded refit, compact Foster,
+covariance-aware LOWESS or monotone spline uses the standard deviation
+of the fitted residuals to draw independent Gaussian noise. With
+LOWESS/SURE, PyRth fits that noise width to the residual histogram.
 The resulting intervals describe that noise model.
 Compact fits put replica pole masses on a common axis for spectral
 percentiles and keep each replica's native Foster network for prediction.

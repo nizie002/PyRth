@@ -509,30 +509,24 @@ class StructureFunction(dbase.StructureParameters):
         if TYPE_CHECKING:
             self.impedance = cast(Array, self.impedance)
             self.log_time = cast(Array, self.log_time)
-        method = getattr(self, "selected_derivative_method", getattr(self, "derivative_method", "legacy"))
+        method = self.selected_derivative_method
         if method in ("covariance_lowess", "monotone_spline"):
             self._step_smoother = (
                 covariance_lowess(self.log_time, self.impedance, self.smooth_derivative_endpoints)
                 if method == "covariance_lowess" else monotone_spline(self.log_time, self.impedance)
             )
             result = self._smoother_grid(self._step_smoother)
-        elif method in ("legacy", "auto", "tuned_lowess_sure"):
-            repaired = method == "tuned_lowess_sure"
-            if repaired:
-                check_trace(self.log_time, self.impedance, 4)
-                support = self.tuned_lowess_minimum_support
-                if isinstance(support, bool) or not isinstance(support, (int, np.integer)) or support < 4:
-                    raise ValueError("tuned_lowess_minimum_support must be an integer of at least four.")
+        elif method in ("auto", "lowess_sure"):
+            check_trace(self.log_time, self.impedance, 4)
+            support = self.lowess_minimum_support
+            if isinstance(support, bool) or not isinstance(support, (int, np.integer)) or support < 4:
+                raise ValueError("lowess_minimum_support must be an integer of at least four.")
             result = differentiate(
-                self.impedance, self.log_time, self.log_time_size,
-                0.1 if repaired else self.window_increment,
-                0.35 if repaired else self.minimum_window_length,
-                3.0 if repaired else self.maximum_window_length,
-                self.tuned_lowess_minimum_support if repaired else self.minimum_window_size,
-                3 if repaired else self.min_index,
-                self.expected_var,
-                self.pad_factor_pre, self.pad_factor_after, repaired=repaired,
+                self.impedance, self.log_time, self.log_time_size, support,
+                self.expected_var, self.pad_factor_pre, self.pad_factor_after,
             )
+        elif method in ("legacy", "tuned_lowess_sure"):
+            raise ValueError(f"derivative_method={method!r} was removed. Use 'lowess_sure'.")
         else:
             raise ValueError(f"Unknown derivative_method: {method!r}.")
 

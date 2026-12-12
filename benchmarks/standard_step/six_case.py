@@ -27,7 +27,7 @@ from .six_case_design import (
 )
 from .six_case_scores import CAP_LIMIT, PORT_TOLERANCE, score_fit, score_pair
 
-METHODS = ("bounded_refit", "ridge", "tuned_lowess_sure")
+METHODS = ("bounded_refit", "ridge", "lowess_sure")
 METRICS = (
     "m_s", "m_r", "signed_r_error_percent", "absolute_r_error_percent",
     "fixed_cauer", "fixed_cauer_strict", "fixed_coverage",
@@ -41,9 +41,9 @@ COMMON = dict(
 SETTINGS = {
     "bounded_refit": dict(deconv_mode="bounded_refit", ridge_observability_weighted=False),
     "ridge": dict(deconv_mode="ridge", ridge_penalty=None, ridge_observability_weighted=False),
-    "tuned_lowess_sure": dict(
-        deconv_mode="bayesian", derivative_method="tuned_lowess_sure",
-        tuned_lowess_minimum_support=12, bay_steps=1000, bay_solver="fft",
+    "lowess_sure": dict(
+        deconv_mode="bayesian",
+        lowess_minimum_support=12, bay_steps=1000, bay_solver="fft",
     ),
 }
 NUMERICAL_ERRORS = (ValueError, ArithmeticError, RuntimeError, np.linalg.LinAlgError)
@@ -79,7 +79,7 @@ def truth_digest(case):
 def fit_one(data, method):
     """Call the public standard workflow using only the supplied thermal step."""
     options = dict(COMMON, **SETTINGS[method])
-    if method == "tuned_lowess_sure":
+    if method == "lowess_sure":
         time, impedance = data.T
         noise_proxy = select_ridge_penalty(np.log(time), impedance).noise_fraction
         spread = float(np.ptp(impedance))
@@ -120,7 +120,7 @@ def fit_physical_case(job):
                 step_offset=run.step_offset,
                 ridge_penalty=run.ridge_penalty,
                 noise_proxy_fraction=run.step_selection.noise_fraction if run.step_selection else None,
-                sure_sigma=run.expected_var if method == "tuned_lowess_sure" else None,
+                sure_sigma=run.expected_var if method == "lowess_sure" else None,
             )
             if run.step_offset != 0.:
                 raise AssertionError("The step workflow must preserve the physical zero.")

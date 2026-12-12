@@ -69,12 +69,12 @@ class EvalDefaults:
     )
     derivative_method: str = doc_field(
         default="auto",
-        doc="str: Derivative front end: auto, legacy, tuned_lowess_sure, covariance_lowess, or monotone_spline.",
+        doc="str: Derivative front end: auto uses LOWESS/SURE for slope-based inversion. Explicit choices are lowess_sure, covariance_lowess and monotone_spline.",
         kw_only=True,
     )
-    tuned_lowess_minimum_support: int = doc_field(
-        default=35,
-        doc="int: Minimum samples per repaired LOWESS/SURE window, at least 4 and capped at trace length.",
+    lowess_minimum_support: int = doc_field(
+        default=12,
+        doc="int: Minimum samples per LOWESS/SURE window, at least 4 and capped at trace length.",
         kw_only=True,
     )
     smooth_derivative_endpoints: bool = doc_field(
@@ -233,29 +233,9 @@ class EvalDefaults:
         default=False,
         doc="bool: Enable optional performance monitoring for major pipeline stages.",
     )
-    minimum_window_length: float = doc_field(
-        default=0.35,
-        doc="float: Minimum half-width in natural-log time units for the adaptive derivative calculation.",
-    )
-    maximum_window_length: float = doc_field(
-        default=3.0,
-        doc="float: Maximum half-width in natural-log time units for the adaptive derivative calculation.",
-    )
-    minimum_window_size: int = doc_field(
-        default=70,
-        doc="int: Minimum number of data points within the derivative calculation window.",
-    )
-    window_increment: float = doc_field(
-        default=0.1,
-        doc="float: Increment (+/-) applied to the window length during the adaptive derivative calculation update step.",
-    )
     expected_var: float = doc_field(
         default=0.09,
         doc="float: Expected noise standard deviation in impedance units, used by the derivative estimator and synthetic bootstrap data.",
-    )
-    min_index: int = doc_field(
-        default=3,
-        doc="int: Minimum index from which to start the derivative calculation.",
     )
     opt_use_extrapolate: bool = doc_field(
         default=True,
@@ -650,7 +630,12 @@ def validate_and_merge_defaults(
 
     for key, value in params.items():
         if key not in _ALL_DEFAULT_KEYS:
-            if key in {"opt_recalc_forward", "total_calls", "fig_total_calls"}:
+            if key in {"tuned_lowess_minimum_support", "minimum_window_size"}:
+                raise ValueError(f"{key} was removed. Use lowess_minimum_support to set local sample support.")
+            if key in {
+                "minimum_window_length", "maximum_window_length", "window_increment", "min_index",
+                "opt_recalc_forward", "total_calls", "fig_total_calls",
+            }:
                 raise ValueError(f"{key} was removed. Delete it from the parameters.")
             logger.warning(
                 "Parameter %s is not a standard parameter and will be ignored.", key

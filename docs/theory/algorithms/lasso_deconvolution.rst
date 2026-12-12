@@ -97,7 +97,8 @@ straight into ``time_spec``. There is no density integration here.
 With ``deconv_mode="lasso"``, the positive fit uses the supplied step
 levels with no intercept. Its grid extends from half the smallest time
 spacing to the final measured time. With ``deconv_mode="adaptive_lasso"``,
-PyRth first estimates a spectrum from the log-time slope using
+PyRth first estimates the log-time slope with :ref:`LOWESS/SURE <nid_lowess>`
+by default and uses it to estimate a spectrum by
 :ref:`Bayesian deconvolution <nid_bayes_deconv>`. It then fits the
 **measured step again** on those same candidate time constants. The
 Bayesian resistance in bin :math:`j`, called :math:`B_j` here, sets that

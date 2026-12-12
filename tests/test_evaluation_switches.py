@@ -82,7 +82,8 @@ def test_optimized_step_prediction_uses_measurement_cutoff():
         "evaluation_type": "optimization",
         "deconv_mode": "bayesian",
         "power_data": np.array([[0., 1.], [2., 1.]]),
-        "lin_sampling_period": 2e-4,
+        # Resolve the optimized ladder's early impulse on the convolution grid.
+        "lin_sampling_period": 2.5e-5,
         "data": np.column_stack((time, impedance)),
         "lower_fit_limit": cutoff,
         "opt_use_extrapolate": False,

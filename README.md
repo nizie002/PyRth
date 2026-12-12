@@ -61,8 +61,8 @@ python -m benchmarks.standard_step.six_case --tier quick --out output/six-case-q
 ```
 
 It compares the default ridge fit, the opt-in bounded free-total refit
-(`deconv_mode="bounded_refit"`), and tuned LOWESS/SURE with Bayesian inversion
-(`deconv_mode="bayesian", derivative_method="tuned_lowess_sure"`).
+(`deconv_mode="bounded_refit"`), and LOWESS/SURE with Bayesian inversion
+(`deconv_mode="bayesian", derivative_method="lowess_sure"`).
 The output includes per-fit scores, paired physical changes, family-by-noise
 plots and example curves. [Case definitions, scores and tiers](docs/theory/algorithms/six_case_benchmark.rst)
 

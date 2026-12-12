@@ -92,7 +92,8 @@ def compare_low_noise(data, reference, sigma):
     arms = {
         "default": {},
         "tuned_lowess": dict(
-            deconv_mode="bayesian", derivative_method="tuned_lowess_sure", expected_var=sigma, bay_steps=1000,
+            deconv_mode="bayesian", derivative_method="lowess_sure", lowess_minimum_support=35,
+            expected_var=sigma, bay_steps=1000,
         ),
     }
     for arm, options in arms.items():

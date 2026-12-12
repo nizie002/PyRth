@@ -85,11 +85,13 @@ Scoring the fit and the recovered change
   case has a scalar change in K/W.
 
 The runner compares ridge with a noise-selected penalty, bounded free-total
-refit and repaired LOWESS/SURE with **1,000 Bayesian updates** on 250
-requested log bins. It sets the minimum local support to 12, estimates the
-SURE noise scale from the native step, and uses the same Lanczos converter.
-The 100,000- and 500,000-update rows below come from a separate matched
-iteration-length study.
+refit and LOWESS/SURE with **1,000 Bayesian updates** on 250 requested
+log bins. It sets ``derivative_method="lowess_sure"`` and
+``lowess_minimum_support=12``. It estimates the noise standard deviation
+from the native step with the :ref:`same noise estimate used by ridge
+<ridge_penalty_selection>` and passes it in K/W as ``expected_var``. All
+methods use the same Lanczos converter. The 100,000- and 500,000-update rows below
+come from a separate matched iteration-length study.
 
 The quick and development rosters use independent backgrounds. Each
 background requests 31 curve labels (one ordinary plus two sides at three
@@ -127,11 +129,11 @@ percent. Median evaluation count on those 162 inputs was 45.
      - 1.617
      - 0.447
      - 0.032 percent
-   * - Repaired LOWESS/SURE and 100,000 Bayesian updates
+   * - LOWESS/SURE and 100,000 Bayesian updates
      - 2.933
      - 0.830
      - 0.421 percent
-   * - Repaired LOWESS/SURE and 500,000 Bayesian updates
+   * - LOWESS/SURE and 500,000 Bayesian updates
      - 2.814
      - 0.832
      - 0.421 percent

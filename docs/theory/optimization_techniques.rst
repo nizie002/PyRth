@@ -443,14 +443,14 @@ parameters.
 
 * ``bootstrap_mode="from_data"`` starts with the smoothed identification
   curve on the processed measurement times, including when the completed
-  fits will be refined RC lines. With ridge, compact Foster,
-  covariance-aware LOWESS or monotone spline, let :math:`e_i` be the
+  fits will be refined RC lines. With ridge, bounded refit, compact
+  Foster, covariance-aware LOWESS or monotone spline, let :math:`e_i` be the
   measured impedance minus the smooth curve. The noise width is the
   population standard deviation
   :math:`\sqrt{\sum_i(e_i-\bar e)^2/N}`, where :math:`N` is the number
-  of samples and :math:`\bar e` is their mean residual. The legacy
-  route instead fits a Gaussian to the 30-bin residual histogram and uses
-  the magnitude of the fitted width. For example, a
+  of samples and :math:`\bar e` is their mean residual. With
+  LOWESS/SURE, PyRth fits a Gaussian to the 30-bin residual histogram
+  and uses the magnitude of the fitted width. A
   noise width of 0.01 K/W around a fitted value of 1 K/W gives a replica
   input of :math:`1+0.01(-2)=0.98` K/W when the dimensionless draw is
   :math:`\epsilon_{bi}=-2`.

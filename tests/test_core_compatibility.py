@@ -63,6 +63,8 @@ def test_derivative_axes_and_repeated_stage(dtype):
     assert module.imp_deriv_interp.shape == module.log_time_pad.shape == (104,)
     assert module.imp_smooth_full.shape == (250,)
     derivative = module.imp_deriv_interp.copy()
+    # SURE receives a standard deviation in impedance units, so doubling
+    # both the data and the noise scale preserves the selected windows.
     module.impedance *= 2
     module.expected_var = 0.18
     module.z_fit_deriv()

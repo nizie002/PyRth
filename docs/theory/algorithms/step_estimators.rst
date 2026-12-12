@@ -669,22 +669,30 @@ log capacitance along the resistance axis. The lighter fixed penalty had
 the lowest pooled mean on this panel. The :ref:`measured benchmark
 <public_standard_step_benchmark>` tests step prediction in withheld bands.
 
+.. _when-to-select-the-tuned-lowess-sure-derivative:
+
 .. _explicit-lowess-sure:
 
-When to select the tuned LOWESS/SURE derivative
------------------------------------------------
+Choosing LOWESS/SURE and its noise scale
+----------------------------------------
 
-Set ``deconv_mode="bayesian"`` and
-``derivative_method="tuned_lowess_sure"`` to use the repaired first-order
-LOWESS/SURE window selector followed by Bayesian inversion. The selector
-uses half-span bounds of 0.35--3.0 natural-log units and analytic leverage.
-The default ``tuned_lowess_minimum_support=35`` targets at least 35 samples
-per window, capped at the trace length. The six-case benchmark sets it to
-12 for its independently tuned comparison. The tuned front end requires at
-least four distinct, strictly increasing timestamps.
+:ref:`LOWESS/SURE <nid_lowess>` is the automatic derivative for
+``deconv_mode="bayesian"``, ``"fourier"`` and ``"adaptive_lasso"``. You can
+also select it explicitly with ``derivative_method="lowess_sure"``.
+It fits local lines to the native measurements and requires at least
+four finite samples at strictly increasing times.
+``lowess_minimum_support`` is an integer of at least four and defaults to
+12. PyRth caps the requested sample count at the number of measurements.
+
 Set ``expected_var`` to the noise standard deviation in impedance units.
-The low-noise setting reduces the SURE variance penalty, which can favor
-narrower windows when the sampling provides sufficient local support.
-Minimum support, window bounds and endpoint geometry still affect the
-derivative. The SURE score targets the fitted step level. Derivative error
-and Cauer error after Bayesian inversion need separate checks.
+Its default is 0.09. A smaller value reduces the SURE variance penalty,
+which can favor narrower windows when the measurements provide enough
+local support. The SURE score targets the fitted step level. Derivative
+error and Cauer error after inversion need separate checks.
+
+The :ref:`six-case benchmark <six_case_benchmark>` uses 12 samples as
+the minimum support and estimates the noise scale from the supplied
+step. The separate low-noise LOWESS/SURE comparison in
+``benchmarks.standard_step.ridge_default`` keeps a minimum support of
+35 and uses the injected noise standard deviation to reproduce the
+archived settings.

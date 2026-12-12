@@ -110,9 +110,6 @@ def test_single_rc_temperature_rise(evaluation_type, monkeypatch):
         "calc_struc": False,
         "bay_steps": 10,
         "log_time_size": 120,
-        "minimum_window_size": 15,
-        "minimum_window_length": 0.1,
-        "expected_var": 1e-8,
     })
 
     sample_times = tau * np.array([0.25, 1.0, 3.0, 10.0])

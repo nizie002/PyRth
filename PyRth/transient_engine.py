@@ -55,18 +55,31 @@ def derivative(
     impedance,
     log_time,
     log_time_size,
-    window_increment,
-    minimum_window_length,
-    maximum_window_length,
-    minimum_window_size,
-    min_index,
+    minimum_support,
     expected_var,
     pad_factor_pre,
     pad_factor_after,
-    repaired=False,
 ):
-    """Compute smoothed impedance and derivative on a log-time grid."""
+    """Fit local lines and their log-time slopes on a validated increasing trace."""
+    sample_count = len(log_time)
+    if sample_count < 4 or len(impedance) != sample_count:
+        raise ValueError("LOWESS requires at least four matched observations.")
+    if log_time_size < 1:
+        raise ValueError("log_time_size must be positive for LOWESS.")
+    if (
+        not np.isfinite(pad_factor_pre) or pad_factor_pre < 0
+        or not np.isfinite(pad_factor_after) or pad_factor_after < 0
+    ):
+        raise ValueError("LOWESS padding factors must be finite and nonnegative.")
+    if not np.isfinite(expected_var):
+        raise ValueError("expected_var must be finite for LOWESS.")
 
+    # Use the tuned half-width search in natural-log time units.
+    window_increment = 0.1
+    minimum_window_length = 0.35
+    maximum_window_length = 3.0
+    minimum_support = min(sample_count, max(4, minimum_support))
+    noise_variance = expected_var**2
     best_window_length = None
 
     full_window = [-window_increment, 0.0, window_increment]
@@ -78,45 +91,35 @@ def derivative(
         log_time[-1],
         log_time_size + 1,
     )[:-1]
-
     log_time_delta = (log_time[-1] - log_time[0]) / log_time_size
 
-    lent = len(log_time)
-    if repaired:
-        minimum_window_size = min(lent, max(4, minimum_window_size))
-    leni = len(log_time_interp)
     pad_number_pre = int(log_time_size * pad_factor_pre)
     pad_number_after = int(log_time_size * pad_factor_after)
-    leng = leni + pad_number_pre + pad_number_after
+    padded_size = log_time_size + pad_number_pre + pad_number_after
+    if (
+        pad_number_pre < 0 or pad_number_after < 0
+        or padded_size < max(log_time_size, pad_number_pre, pad_number_after)
+    ):
+        raise ValueError("The padded LOWESS grid exceeds the supported size.")
 
     global_weight = np.append(
         (log_time[1:] - log_time[:-1]),
         (log_time[-1] - log_time[-2]),
     )
 
-    imp_smooth = np.zeros(leni)
-    imp_deriv_interp = np.zeros(leng)
+    imp_smooth = np.zeros(log_time_size)
+    imp_deriv_interp = np.zeros(padded_size)
 
-    n = 0
-    n_data = pad_number_pre
-
-    for t_val in log_time_interp:
-
+    for grid_index, t_val in enumerate(log_time_interp):
+        # Anchor the earliest fits at the fourth sample, within the available trace.
+        index = min(sample_count - 1, max(np.searchsorted(log_time, t_val), 3))
+        center_time = log_time[index]
         best_poly_val = 1e200
         best_diff_val = 1e200
         best_estimator = 1e200
         last_window_length = best_window_length
 
-        if last_window_length is not None:
-            if minimum_window_length < last_window_length < maximum_window_length:
-                bw_steps = full_window
-            elif last_window_length >= maximum_window_length:
-                bw_steps = upper_window
-            elif last_window_length <= minimum_window_length:
-                bw_steps = lower_window
-            else:
-                bw_steps = full_window
-        else:
+        if last_window_length is None:
             bw_steps = [
                 minimum_window_length + i * window_increment
                 for i in range(
@@ -128,6 +131,12 @@ def derivative(
                 )
             ]
             last_window_length = 0.0
+        elif last_window_length >= maximum_window_length:
+            bw_steps = upper_window
+        elif last_window_length <= minimum_window_length:
+            bw_steps = lower_window
+        else:
+            bw_steps = full_window
 
         for bw in bw_steps:
             window_length = last_window_length + bw
@@ -135,100 +144,68 @@ def derivative(
                 min(window_length, maximum_window_length), minimum_window_length
             )
 
-            index = max(np.searchsorted(log_time, t_val), min_index)
-            if repaired:
-                index = min(lent - 1, index)
-            center_time = log_time[index]
-
             up_bound = np.searchsorted(log_time, t_val + window_length) + 1
             low_bound = np.searchsorted(log_time, t_val - window_length)
 
-            while up_bound - low_bound < minimum_window_size:
+            while up_bound - low_bound < minimum_support:
                 up_bound += 1
                 low_bound -= 1
-
             while low_bound < 0:
                 up_bound += 1
                 low_bound += 1
-
-            while up_bound > lent:
+            while up_bound > sample_count:
                 up_bound -= 1
                 low_bound -= 1
-
-            if repaired:
-                low_bound = max(0, min(low_bound, index))
-                up_bound = min(lent, max(up_bound, index + 1))
+            # Keep the center inside the frame even when its index is
+            # beyond the search interval or a short trace caps support.
+            low_bound = max(0, min(low_bound, index))
+            up_bound = min(sample_count, max(up_bound, index + 1))
 
             t_frame = log_time[low_bound:up_bound]
             z_frame = impedance[low_bound:up_bound]
 
-            center_index = np.searchsorted(t_frame, center_time)
-
+            center_index = index - low_bound
             max_dist_cd1 = center_time - t_frame[0]
             max_dist_cd2 = t_frame[-1] - center_time
             max_dist = max_dist_cd1 if max_dist_cd1 > max_dist_cd2 else max_dist_cd2
             frame_weight = (1 - np.abs((t_frame - center_time) / max_dist) ** 3) ** 3
-
             spacing_weight = global_weight[low_bound:up_bound]
             weight = frame_weight * spacing_weight
 
-            coefs = polyfit(t_frame, z_frame, weight)
-            poly_value = coefs[0] * t_val + coefs[1]
+            slope, intercept = polyfit(t_frame, z_frame, weight)
+            poly_value = slope * t_val + intercept
 
-            var = expected_var**2
-            if repaired:
-                # The local line is linear in y. Its prediction sensitivity
-                # is the appropriate Stein correction even at a zero level.
-                total = np.sum(weight)
-                mean_time = np.dot(weight, t_frame) / total
-                centered_time = t_frame - mean_time
-                moment = np.sum(weight * centered_time**2)
-                diff_term = abs(weight[center_index] * (
-                    1 / total + (t_val - mean_time) * centered_time[center_index] / moment
-                ))
-            else:
-                dif_spread = 0.1
-
-                z_frame_copy = z_frame.copy()
-                z_frame_copy[center_index] = impedance[index] - dif_spread * poly_value
-                coefs_lower = polyfit(t_frame, z_frame_copy, weight)
-                polval_lower = coefs_lower[0] * t_val + coefs_lower[1]
-
-                z_frame_copy[center_index] = impedance[index] + dif_spread * poly_value
-                coefs_upper = polyfit(t_frame, z_frame_copy, weight)
-                polval_upper = coefs_upper[0] * t_val + coefs_upper[1]
-
-                diff_term = abs(
-                    (polval_upper - polval_lower) / (2 * dif_spread * poly_value)
-                )
+            # The local line is linear in y. Its prediction sensitivity
+            # is the appropriate Stein correction even at a zero level.
+            total = np.sum(weight)
+            mean_time = np.dot(weight, t_frame) / total
+            centered_time = t_frame - mean_time
+            moment = np.sum(weight * centered_time**2)
+            diff_term = abs(weight[center_index] * (
+                1 / total + (t_val - mean_time) * centered_time[center_index] / moment
+            ))
 
             estimator = (
                 poly_value**2
                 - 2.0 * z_frame[center_index] * poly_value
-                + 2.0 * var * diff_term
+                + 2.0 * noise_variance * diff_term
             )
-
             if estimator < best_estimator:
                 best_estimator = estimator
                 best_poly_val = poly_value
-                best_diff_val = coefs[0]
+                best_diff_val = slope
                 best_window_length = window_length
 
-        imp_smooth[n] = best_poly_val
-        imp_deriv_interp[n_data] = best_diff_val if best_diff_val > 0 else 0.0
-
-        n += 1
-        n_data += 1
+        imp_smooth[grid_index] = best_poly_val
+        imp_deriv_interp[pad_number_pre + grid_index] = best_diff_val if best_diff_val > 0 else 0.0
 
     time_start = log_time_interp[0] - (pad_number_pre) * log_time_delta
     time_stop = log_time_interp[-1] + (pad_number_after) * log_time_delta
-
     prologue = np.linspace(
         time_start,
         log_time_interp[0],
         pad_number_pre + 1,
     )[:-1]
-
     epilogue = np.linspace(
         log_time_interp[-1] + log_time_delta,
         time_stop,
@@ -236,9 +213,7 @@ def derivative(
     )
 
     log_time_pad = np.concatenate((prologue, log_time_interp, epilogue))
-
     imp_smooth_full = np.interp(log_time, log_time_interp, imp_smooth)
-
     return (
         imp_smooth,
         imp_deriv_interp,

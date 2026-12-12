@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from PyRth import Evaluation
+from PyRth._derivative import differentiate
 from PyRth._ensemble_workflows import fit_bootstrap_residual
 from PyRth._step_fit import ridge_fit
 from PyRth._step_smoothing import covariance_lowess, monotone_spline
@@ -209,7 +210,7 @@ def test_repeated_timestamps_stay_in_the_fit_and_use_time_means_for_noise():
     np.testing.assert_allclose(auto.predict_step(t), reference.predict_step(t), atol=1e-9)
 
 
-@pytest.mark.parametrize("method", ["tuned_lowess_sure", "covariance_lowess", "monotone_spline"])
+@pytest.mark.parametrize("method", ["lowess_sure", "covariance_lowess", "monotone_spline"])
 def test_explicit_front_end_uses_bayesian_inversion(method):
     t, y = trace()
     model = Evaluation().standard_module({
@@ -238,17 +239,81 @@ def test_direct_step_modes_reject_an_explicit_derivative_front_end(mode):
         Evaluation().standard_module(options)
 
 
-def test_tuned_lowess_can_reproduce_benchmark_minimum_support():
+@pytest.mark.parametrize("mode", ["bayesian", "fourier", "adaptive_lasso"])
+def test_derivative_inversion_defaults_to_lowess_sure(mode):
+    time, levels = trace(81)
+    options = dict(data=np.column_stack((time, levels)), deconv_mode=mode, expected_var=.001,
+                   log_time_size=70, bay_steps=10, calc_struc=False)
+    default = Evaluation().standard_module(options)
+    explicit = Evaluation().standard_module(dict(options, derivative_method="lowess_sure",
+                                                  lowess_minimum_support=12))
+    assert default.selected_deconv_mode == mode
+    assert default.selected_derivative_method == "lowess_sure"
+    np.testing.assert_array_equal(default.imp_deriv_interp, explicit.imp_deriv_interp)
+    np.testing.assert_allclose(default.time_spec, explicit.time_spec, atol=1e-10)
+
+
+def test_lowess_minimum_support_changes_the_derivative():
     time, levels = trace(81)
     options = dict(data=np.column_stack((time, levels)), deconv_mode="bayesian",
-                   derivative_method="tuned_lowess_sure", expected_var=.001, log_time_size=70, bay_steps=10)
+                   expected_var=.001, log_time_size=70, bay_steps=10, calc_struc=False)
     default = Evaluation().standard_module(options)
-    explicit = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=35))
-    comparison = Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=12))
-    np.testing.assert_array_equal(default.imp_deriv_interp, explicit.imp_deriv_interp)
-    assert np.max(abs(comparison.imp_deriv_interp - default.imp_deriv_interp)) > .01
-    with pytest.raises(ValueError, match="tuned_lowess_minimum_support"):
-        Evaluation().standard_module(dict(options, tuned_lowess_minimum_support=3))
+    wider_support = Evaluation().standard_module(dict(options, lowess_minimum_support=35))
+    assert np.max(abs(wider_support.imp_deriv_interp - default.imp_deriv_interp)) > .01
+
+
+@pytest.mark.parametrize("support", [3, 12.5, True])
+def test_lowess_minimum_support_requires_an_integer_of_at_least_four(support):
+    time, levels = trace()
+    with pytest.raises(ValueError, match="lowess_minimum_support"):
+        Evaluation().standard_module({
+            "data": np.column_stack((time, levels)), "deconv_mode": "bayesian",
+            "lowess_minimum_support": support,
+        })
+
+
+@pytest.mark.parametrize("method", ["legacy", "tuned_lowess_sure"])
+def test_removed_derivative_methods_point_to_lowess_sure(method):
+    time, levels = trace()
+    with pytest.raises(ValueError, match=rf"{method}.*lowess_sure"):
+        Evaluation().standard_module({
+            "data": np.column_stack((time, levels)), "deconv_mode": "bayesian",
+            "derivative_method": method,
+        })
+
+
+@pytest.mark.parametrize(("key", "migration"), [
+    ("tuned_lowess_minimum_support", "lowess_minimum_support"),
+    ("minimum_window_size", "lowess_minimum_support"),
+    ("minimum_window_length", "delete|remove|omit"),
+    ("maximum_window_length", "delete|remove|omit"),
+    ("window_increment", "delete|remove|omit"),
+    ("min_index", "delete|remove|omit"),
+])
+def test_removed_lowess_parameters_explain_how_to_migrate(key, migration):
+    time, levels = trace()
+    with pytest.raises(ValueError, match=rf"(?i){key}.*(?:{migration})"):
+        Evaluation().standard_module({
+            "data": np.column_stack((time, levels)), "deconv_mode": "bayesian", key: 12,
+        })
+
+
+def test_lowess_recovers_a_log_time_line_from_four_irregular_samples():
+    # Every viable weighted local line has this slope. The zero first level
+    # also exercises the repaired SURE calculation at the measurement edge.
+    log_time = np.array([-4., -3.5, -1.5, 0.])
+    levels = .25 * (log_time + 4)
+    result = differentiate(levels, log_time, 8, 12, .01, .25, .375)
+    grid = np.arange(-4., 0., .5)
+
+    assert result.log_time_step == .5
+    np.testing.assert_array_equal(result.interpolated_log_time, grid)
+    np.testing.assert_array_equal(result.padded_log_time, np.arange(-5., 1.5, .5))
+    np.testing.assert_allclose(result.smooth_impedance, .25 * (grid + 4), atol=1e-14)
+    np.testing.assert_allclose(result.measured_grid_smooth_impedance, [0., .125, .625, .875],
+                               atol=1e-14)
+    np.testing.assert_allclose(result.log_derivative, np.r_[0., 0., np.full(8, .25), 0., 0., 0.],
+                               atol=1e-14)
 
 
 @pytest.mark.parametrize("fit_offset,weighted", [(True, False), (False, False), (False, True)])

@@ -46,7 +46,7 @@ def run_deconvolution(module: StructureFunction) -> None:
             )
         module.selected_derivative_method = "foster_spectrum" if mode == "lasso" else "analytic_foster"
     else:
-        module.selected_derivative_method = "legacy" if method == "auto" else method
+        module.selected_derivative_method = "lowess_sure" if method == "auto" else method
     module.selected_deconv_mode = mode
     logger.info("Running deconvolution for '%s' using mode '%s'", module.label, mode)
 

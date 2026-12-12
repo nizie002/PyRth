@@ -30,7 +30,7 @@ ladder and its structure function.
        to zero.
      - Branch resistances and time constants, which predict the level and slope
    * - Measured step, for an inverse that uses the slope
-     - :ref:`Legacy or tuned LOWESS/SURE <nid_lowess>` fits local lines.
+     - :ref:`LOWESS/SURE <nid_lowess>` fits local lines by default.
        :ref:`Covariance-aware LOWESS <covariance_lowess_fit>` estimates
        correlated noise. :ref:`Integrated splines <monotone_spline_fit>`
        fit a nonnegative slope through its integral.
